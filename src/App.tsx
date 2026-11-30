@@ -280,7 +280,7 @@ export default function App({ userId, accountButton, accountPanel, guestSnapshot
             {dayEvents.map(event => <p key={event.id}>{event.time && <bdi>{event.time} · </bdi>}{event.title}</p>)}
           </section>}
           {!preferences.hidden.includes('times') && <details className="method-note"><summary>שיטות חישוב ומנהגים</summary>
-            <p>חישוב Hebcal בגובה פני הים. סוף זמן שמע ותפילה לפי הגר״א מוצגים לצד מג״א (72 דקות קבועות). צאת הכוכבים והבדלה מחושבים ב־8.5° מתחת לאופק. הדלקת נרות לפי המיקום והגדרתו. יש לאמת את הזמנים לפי הלוח והמנהג המקומיים.</p>
+            <p>חישוב Hebcal. גובה החישוב למיקום הפעיל {place.elevation ?? 0} מטרים. סוף זמן שמע ותפילה לפי הגר״א מוצגים לצד מג״א (72 דקות קבועות). צאת הכוכבים מחושב ב־8.5° מתחת לאופק. {place.havdalahMinutes === undefined ? 'הבדלה מחושבת לפי אותו ערך.' : `הבדלה מחושבת ${place.havdalahMinutes} דקות אחרי השקיעה.`} הדלקת נרות לפי המיקום והגדרתו. יש לאמת את הזמנים לפי הלוח והמנהג המקומיים.</p>
           </details>}
         </>}
         {tab === 'tasks' && <section className="panel taskPanel">

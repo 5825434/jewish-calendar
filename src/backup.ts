@@ -36,6 +36,7 @@ const backup = z.object({
     savedPlaces: z.array(z.object({
       id, name: z.string().min(1), latitude: z.number().min(-90).max(90), longitude: z.number().min(-180).max(180),
       zone, israel: z.boolean(), candleMinutes: z.number().int().min(1).max(120).optional(),
+      elevation: z.number().int().min(0).max(9000).optional(), havdalahMinutes: z.number().int().min(1).max(180).optional(),
     })),
     times: z.array(zman), hidden: z.array(z.enum(['times', 'tasks', 'reminders'])),
     quiet: z.boolean(), quietFrom: time.or(z.literal('')).optional(), quietUntil: time.or(z.literal('')).optional(),
