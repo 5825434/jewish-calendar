@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { accountKey } from './cloudConfig';
 import { Temporal } from 'temporal-polyfill';
 import { CalendarEvent, occursOn } from './MonthCalendar';
 import { Preferences } from './CalendarSettings';
@@ -11,9 +12,9 @@ function eventTime(day: string, time: string, zone: string) {
   return Temporal.PlainDateTime.from(`${day}T${time}`).toZonedDateTime(zone).epochMilliseconds;
 }
 
-export function useReminders(now: Date, today: string, place: Place, events: CalendarEvent[], preferences: Preferences) {
-  const [dismissed, setDismissed] = useState<Record<string, number>>(() => readStored('jc.alerts.dismissed', {}));
-  const [snoozed, setSnoozed] = useState<Reminder[]>(() => readStored('jc.alerts.snoozed', []));
+export function useReminders(now: Date, today: string, place: Place, events: CalendarEvent[], preferences: Preferences, persistent: boolean, userId?: string) {
+  const [dismissed, setDismissed] = useState<Record<string, number>>(() => persistent ? readStored(accountKey('jc.alerts.dismissed', userId), {}) : {});
+  const [snoozed, setSnoozed] = useState<Reminder[]>(() => persistent ? readStored(accountKey('jc.alerts.snoozed', userId), []) : []);
   const [queue, setQueue] = useState<Reminder[]>([]);
   const shown = queue[0];
   const candidates = useMemo(() => {
@@ -43,9 +44,10 @@ export function useReminders(now: Date, today: string, place: Place, events: Cal
     && (quietFrom < quietUntil ? localTime >= quietFrom && localTime < quietUntil : localTime >= quietFrom || localTime < quietUntil));
 
   useEffect(() => {
-    localStorage.setItem('jc.alerts.dismissed', JSON.stringify(dismissed));
-    localStorage.setItem('jc.alerts.snoozed', JSON.stringify(snoozed));
-  }, [dismissed, snoozed]);
+    if (!persistent) return;
+    localStorage.setItem(accountKey('jc.alerts.dismissed', userId), JSON.stringify(dismissed));
+    localStorage.setItem(accountKey('jc.alerts.snoozed', userId), JSON.stringify(snoozed));
+  }, [dismissed, snoozed, userId, persistent]);
 
   useEffect(() => {
     const due = candidates.filter(reminder => !dismissed[reminder.id] && reminder.at <= +now && reminder.at > +now - 2 * minute)

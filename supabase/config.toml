@@ -1,0 +1,4 @@
+project_id = "jewish-calendar"
+
+[functions.google-calendar]
+verify_jwt = false
