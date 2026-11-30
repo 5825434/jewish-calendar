@@ -69,12 +69,12 @@ export function occursOn(event: CalendarEvent, key: string) {
   return event.repeat === 'gregorian' && key.slice(5) === event.date.slice(5);
 }
 
-export default function MonthCalendar({ todayKey, date, setDate, israel, events, setEvents, tasks }: {
-  todayKey: string; date: string; setDate: (date: string) => void; israel: boolean;
+export default function MonthCalendar({ persistent, todayKey, date, setDate, israel, events, setEvents, tasks }: {
+  persistent: boolean; todayKey: string; date: string; setDate: (date: string) => void; israel: boolean;
   events: CalendarEvent[]; tasks: CalendarEvent[]; setEvents: React.Dispatch<React.SetStateAction<CalendarEvent[]>>;
 }) {
   const today = fromDateKey(todayKey);
-  const [mode, setMode] = useState(() => localStorage.getItem('jc.calendar.mode') === 'gregorian' ? 'gregorian' : 'hebrew');
+  const [mode, setMode] = useState(() => persistent && localStorage.getItem('jc.calendar.mode') === 'gregorian' ? 'gregorian' : 'hebrew');
   const [visibleMonth, setVisibleMonth] = useState(() => monthStart(fromDateKey(date), mode));
   const selectedDate = date;
   const setSelectedDate = setDate;
@@ -119,7 +119,7 @@ export default function MonthCalendar({ todayKey, date, setDate, israel, events,
   function toggleMode() {
     const next = mode === 'hebrew' ? 'gregorian' : 'hebrew';
     setMode(next);
-    localStorage.setItem('jc.calendar.mode', next);
+    if (persistent) localStorage.setItem('jc.calendar.mode', next);
     setVisibleMonth(monthStart(fromDateKey(selectedDate), next));
   }
 
@@ -323,7 +323,7 @@ export default function MonthCalendar({ todayKey, date, setDate, israel, events,
           </div>
         </aside>
       </div>
-      <p className="calendar-storage-note">מועדי ישראל ופרשות השבוע מחושבים באמצעות ספריית Hebcal. האירועים האישיים נשמרים בדפדפן ובמכשיר הנוכחי בלבד; סנכרון לחשבון Google יתווסף בשלב נפרד.</p>
+      <p className="calendar-storage-note">מועדי ישראל ופרשות השבוע מחושבים באמצעות ספריית Hebcal. {persistent ? 'אירועים אישיים נשמרים במכשיר.' : 'אירועים אישיים זמינים עד סגירת הדף או טעינתו מחדש.'}</p>
     </section>
   );
 }

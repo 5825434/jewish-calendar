@@ -1,14 +1,18 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import App, { type Snapshot } from './App';
 import { cloud, webReturnUrl } from './cloudClient';
 import GoogleCalendar, { type Ledger } from './GoogleCalendar';
+import { googleEnabled } from './cloudConfig';
+import { accountName } from './username';
+import PasswordAccount from './PasswordAccount';
 import { places, readStored } from './jewishDay';
 
 export default function CloudAccount() {
   const [session, setSession] = useState<Session | null>();
   const [open, setOpen] = useState(false);
   const [message, setMessage] = useState('');
+  const guestSnapshot = useRef<Snapshot | undefined>(undefined);
   useEffect(() => {
     if (!cloud) return;
     const { data } = cloud.auth.onAuthStateChange((_event, current) => setSession(current));
@@ -46,7 +50,7 @@ export default function CloudAccount() {
 
   if (!cloud) return <App />;
   if (session === undefined) return <p role="status">בודק התחברות…</p>;
-  return <App key={session?.user.id ?? 'guest'} userId={session?.user.id}
+  return <App guestSnapshot={guestSnapshot} key={session?.user.id ?? 'guest'} userId={session?.user.id}
     accountButton={<button className="settingsBtn" onClick={() => { setMessage(''); setOpen(true); }} aria-label="חשבון">חשבון</button>}
     accountPanel={(snapshot, restore, importGuest, updateEvents) => open && <div className="overlay" onClick={() => setOpen(false)}>
       <section className="modal" role="dialog" aria-modal="true" aria-labelledby="cloud-title" onClick={event => event.stopPropagation()} onKeyDown={event => { if (event.key === 'Escape') setOpen(false); }}>
@@ -54,11 +58,13 @@ export default function CloudAccount() {
         <h2 id="cloud-title">חשבון וסנכרון</h2>
         {message && <p role="status">{message}</p>}
         {session ? <>
-          <p dir="ltr">{session.user.email}</p>
-          <AccountData key={session.user.id} userId={session.user.id} snapshot={snapshot} restore={restore} importGuest={importGuest} updateEvents={updateEvents} />
+          <p dir="ltr">{accountName(session.user.email)}</p>
+          <AccountData key={session.user.id} userId={session.user.id} snapshot={snapshot} restore={restore} importGuest={() => importGuest(guestSnapshot.current)} updateEvents={updateEvents} />
           <button className="primary" onClick={signOut}>התנתקות</button>
-        </> : <><p>התחברות מאפשרת לשמור את הלוח בחשבון. החיבור ל־Google Calendar זמין בהרשאה נפרדת.</p>
-          <button className="primary" onClick={signIn}>התחברות עם Google</button></>}
+        </> : <><p>אפשר ליצור חשבון עם שם משתמש וסיסמה, או להמשיך כאורח.</p>
+          <PasswordAccount onSignedIn={() => setMessage('התחברת לחשבון.')} />
+          {googleEnabled && <button className="primary" onClick={signIn}>התחברות עם Google</button>}
+          <button className="date-link account-switch" onClick={() => setOpen(false)}>המשך כאורח</button></>}
       </section>
     </div>}
   />;
@@ -89,7 +95,7 @@ function AccountData({ userId, snapshot, restore, importGuest, updateEvents }: {
       replaceLedgers(value.googleLedgers ?? []);
       setGeneration(value => value + 1);
     }} importGuest={importGuest} />
-    <GoogleCalendar key={generation} userId={userId} events={snapshot.events} zone={zone} ledgers={ledgers} saveLedger={saveLedger} updateEvents={updateEvents} />
+    {googleEnabled && <GoogleCalendar key={generation} userId={userId} events={snapshot.events} zone={zone} ledgers={ledgers} saveLedger={saveLedger} updateEvents={updateEvents} />}
   </>;
 }
 

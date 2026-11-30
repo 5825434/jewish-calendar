@@ -6,7 +6,7 @@ import MonthCalendar, { CalendarEvent, occursOn, readEvents, STORAGE_KEY } from 
 import { clock, dailyTimes, fromDateKey, hebrewDayKey, jewishEvents, localDateKey, places, readStored, shiftDate, timeIds, timeLabels } from './jewishDay';
 import { useReminders } from './reminders';
 import { formHebrewDate, hebrewDate, Repeat, repeatLabels } from './scheduleDate';
-import { accountKey } from './cloudConfig';
+import { accountKey, installedApp } from './cloudConfig';
 import TaskDetails, { TaskSettings, taskDefaults } from './TaskDetails';
 
 type Task = {
@@ -40,30 +40,33 @@ const tabLabels = { day: 'היום', calendar: 'לוח שנה', tasks: 'משימ
 const viewLabels = { week: 'שבוע', month: 'חודש', agenda: 'סדר יום' };
 const gregorian = new Intl.DateTimeFormat('he-IL', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 
-function initialPreferences(userId?: string): Preferences {
-  const oldTheme = userId ? null : localStorage.getItem('jc.theme');
-  return readStored(accountKey('jc.preferences', userId), {
+function initialPreferences(userId?: string, persistent = true): Preferences {
+  const oldTheme = userId || !persistent ? null : localStorage.getItem('jc.theme');
+  const defaults: Preferences = {
     theme: oldTheme === 'light' || oldTheme === 'dark' ? oldTheme : 'system',
-    activePlace: places.find(place => !userId && place.name === localStorage.getItem('jc.city'))?.id ?? 'jerusalem',
+    activePlace: places.find(place => persistent && !userId && place.name === localStorage.getItem('jc.city'))?.id ?? 'jerusalem',
     savedPlaces: [], times: [...new Set(['shemaMGA', 'shemaGRA', 'noon', 'sunset', ...timeIds] as const)],
     hidden: [], quiet: false, alerts: {}, alertMode: 'app',
-  });
+  };
+  return persistent ? readStored(accountKey('jc.preferences', userId), defaults) : defaults;
 }
 
 export type Snapshot = { version: 1; preferences: Preferences; tasks: Task[]; events: CalendarEvent[] };
 type AppProps = {
   userId?: string;
   accountButton?: React.ReactNode;
-  accountPanel?: (snapshot: Snapshot, restore: (snapshot: Snapshot) => void, importGuest: () => void,
+  guestSnapshot?: React.RefObject<Snapshot | undefined>;
+  accountPanel?: (snapshot: Snapshot, restore: (snapshot: Snapshot) => void, importGuest: (snapshot?: Snapshot) => void,
     updateEvents: React.Dispatch<React.SetStateAction<CalendarEvent[]>>) => React.ReactNode;
 };
 
-export default function App({ userId, accountButton, accountPanel }: AppProps) {
+export default function App({ userId, accountButton, accountPanel, guestSnapshot }: AppProps) {
+  const persistent = Boolean(userId) || installedApp;
   const [selection, setSelection] = useState<string>();
-  const [preferences, setPreferences] = useState(() => initialPreferences(userId));
+  const [preferences, setPreferences] = useState(() => (!userId ? guestSnapshot?.current?.preferences : undefined) ?? initialPreferences(userId, persistent));
   const [systemDark, setSystemDark] = useState(() => matchMedia('(prefers-color-scheme: dark)').matches);
-  const [tasks, setTasks] = useState<Task[]>(() => readStored(accountKey('jc.tasks', userId), []));
-  const [events, setEvents] = useState<CalendarEvent[]>(() => readEvents(accountKey(STORAGE_KEY, userId)));
+  const [tasks, setTasks] = useState<Task[]>(() => !userId && guestSnapshot?.current ? guestSnapshot.current.tasks : persistent ? readStored(accountKey('jc.tasks', userId), []) : []);
+  const [events, setEvents] = useState<CalendarEvent[]>(() => !userId && guestSnapshot?.current ? guestSnapshot.current.events : persistent ? readEvents(accountKey(STORAGE_KEY, userId)) : []);
   const [draft, setDraft] = useState('');
   const [taskDate, setTaskDate] = useState('');
   const [taskHebrew, setTaskHebrew] = useState(false);
@@ -85,9 +88,13 @@ export default function App({ userId, accountButton, accountPanel }: AppProps) {
     media.addEventListener('change', change);
     return () => { clearInterval(timer); media.removeEventListener('change', change); };
   }, []);
-  useEffect(() => localStorage.setItem(accountKey('jc.tasks', userId), JSON.stringify(tasks)), [tasks, userId]);
-  useEffect(() => localStorage.setItem(accountKey(STORAGE_KEY, userId), JSON.stringify(events)), [events, userId]);
-  useEffect(() => localStorage.setItem(accountKey('jc.preferences', userId), JSON.stringify(preferences)), [preferences, userId]);
+  useEffect(() => {
+    if (!userId && guestSnapshot) guestSnapshot.current = { version: 1, preferences, tasks, events };
+    if (!persistent) return;
+    localStorage.setItem(accountKey('jc.tasks', userId), JSON.stringify(tasks));
+    localStorage.setItem(accountKey(STORAGE_KEY, userId), JSON.stringify(events));
+    localStorage.setItem(accountKey('jc.preferences', userId), JSON.stringify(preferences));
+  }, [tasks, events, preferences, userId, persistent, guestSnapshot]);
 
   const place = useMemo(() => [...places, ...preferences.savedPlaces].find(place => place.id === preferences.activePlace) ?? places[0], [preferences.activePlace, preferences.savedPlaces]);
   const today = localDateKey(now, place.zone);
@@ -103,7 +110,7 @@ export default function App({ userId, accountButton, accountPanel }: AppProps) {
     const entry = taskEntry(task);
     return entry ? [entry] : [];
   })], [events, tasks]);
-  const reminders = useReminders(now, today, place, agendaEvents, preferences, userId);
+  const reminders = useReminders(now, today, place, agendaEvents, preferences, persistent, userId);
   const dayTasks = tasks.filter(task => taskOnDate(task, date));
   const dayEvents = agendaEvents.filter(event => event.kind !== 'task' && occursOn(event, date));
 
@@ -183,11 +190,11 @@ export default function App({ userId, accountButton, accountPanel }: AppProps) {
     setEvents(snapshot.events);
   }
 
-  function importGuest() {
+  function importGuest(snapshot?: Snapshot) {
     const merge = <T extends { id: string },>(current: T[], guest: T[]) =>
       [...current, ...guest.filter(item => !current.some(existing => existing.id === item.id))];
-    setTasks(current => merge(current, readStored<Task[]>('jc.tasks', [])));
-    setEvents(current => merge(current, readEvents()));
+    setTasks(current => merge(merge(current, readStored<Task[]>('jc.tasks', [])), snapshot?.tasks ?? []));
+    setEvents(current => merge(merge(current, readEvents()), snapshot?.events ?? []));
   }
 
   return <div className={dark ? 'app dark' : 'app light'}>
@@ -200,7 +207,7 @@ export default function App({ userId, accountButton, accountPanel }: AppProps) {
       </nav>
       <div className="sideBottom">
         <div className="location"><MapPin /><div><small>מיקום פעיל</small><b>{place.name}</b></div><button onClick={() => setSettings(true)} aria-label="הגדרות מיקום"><Settings /></button></div>
-        <small>{userId ? 'חשבון אישי' : 'מצב אורח · נשמר במכשיר זה'}</small>
+        <small>{userId ? 'חשבון אישי' : persistent ? 'מצב אורח · נשמר במכשיר זה' : 'מצב אורח'}</small>
       </div>
     </aside>
     <main>
@@ -210,6 +217,7 @@ export default function App({ userId, accountButton, accountPanel }: AppProps) {
         <button className="settingsBtn" onClick={() => setSettings(true)} aria-label="הגדרות"><Settings /> הגדרות</button>
       </div></header>
       <div className="content">
+        {!persistent && <p className="guest-note">מצב אורח בדפדפן. הנתונים לא יישמרו לאחר טעינה מחדש או סגירת הדף.</p>}
         {permissionNote && <p role="status" className="panel">{permissionNote}</p>}
         {reminders.shown && <div className="panel alert-banner" role="alert">
           <b>{reminders.shown.title}</b>
@@ -259,7 +267,7 @@ export default function App({ userId, accountButton, accountPanel }: AppProps) {
           </details>}
         </>}
         {tab === 'tasks' && <section className="panel taskPanel">
-          <h2>המשימות שלי</h2><small>המשימות נשמרות בדפדפן הנוכחי</small>
+          <h2>המשימות שלי</h2><small>{persistent ? 'המשימות נשמרות במכשיר הנוכחי' : 'המשימות זמינות עד סגירת הדף או טעינתו מחדש'}</small>
           <form className="addRow" onSubmit={saveTask}>
             <input aria-label="שם המשימה" value={draft} maxLength={120} required onChange={event => setDraft(event.target.value)} placeholder="מה צריך לזכור?" />
             <button type="submit"><Plus /> {editing ? 'שמירה' : 'הוספה'}</button>
@@ -278,7 +286,7 @@ export default function App({ userId, accountButton, accountPanel }: AppProps) {
           <div className="calendar-controls view-controls" aria-label="תצוגת לוח שנה">
             {(Object.keys(viewLabels) as View[]).map(id => <button key={id} aria-pressed={view === id} onClick={() => setView(id)}>{viewLabels[id]}</button>)}
           </div>
-          {view === 'month' ? <MonthCalendar todayKey={today} date={date} setDate={setSelection} israel={place.israel} events={events} setEvents={setEvents} tasks={agendaEvents.filter(event => event.kind === 'task')} />
+          {view === 'month' ? <MonthCalendar persistent={persistent} todayKey={today} date={date} setDate={setSelection} israel={place.israel} events={events} setEvents={setEvents} tasks={agendaEvents.filter(event => event.kind === 'task')} />
             : <Agenda date={date} days={view === 'week' ? 7 : 30} israel={place.israel} events={agendaEvents} openDay={key => { setSelection(key); setView('month'); }} />}
         </>}
       </div>
