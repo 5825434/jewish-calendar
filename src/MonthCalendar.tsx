@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
-import { CalendarDays, ChevronLeft, ChevronRight, Plus, Trash2, X } from 'lucide-react';
+import { CalendarDays, ChevronLeft, ChevronRight, Plus, Trash2, X, Star } from 'lucide-react';
+import { calendar as hebcal } from '@hebcal/core';
 import './month-calendar.css';
 
 type EventKind = 'personal' | 'birthday' | 'yahrzeit' | 'reminder';
+type JewishDayEvent = { id: string; title: string; date: string; category: string };
 type CalendarEvent = {
   id: string;
   title: string;
@@ -81,6 +83,16 @@ export default function MonthCalendar() {
     .filter(event => event.date === selectedDate)
     .sort((a, b) => a.title.localeCompare(b.title, 'he'));
 
+  const jewishEvents = useMemo<JewishDayEvent[]>(() => {
+    const generated = hebcal({ year: visibleMonth.getFullYear(), month: visibleMonth.getMonth() + 1, isHebrewYear: false, il: true, sedrot: true, omer: true });
+    return generated.map((event, index) => {
+      const gregorianDate = event.getDate().greg();
+      return { id: 'jewish-' + index + '-' + dateKey(gregorianDate), title: event.render('he') || event.getDesc(), date: dateKey(gregorianDate), category: event.getDesc() };
+    });
+  }, [visibleMonth]);
+
+  const selectedJewishEvents = jewishEvents.filter(event => event.date === selectedDate);
+
   const monthEvents = events.filter(event => {
     const date = fromDateKey(event.date);
     return date.getFullYear() === visibleMonth.getFullYear() && date.getMonth() === visibleMonth.getMonth();
@@ -135,6 +147,7 @@ export default function MonthCalendar() {
               const key = dateKey(date);
               const inMonth = date.getMonth() === visibleMonth.getMonth();
               const dayEvents = events.filter(event => event.date === key);
+              const jewishDayEvents = jewishEvents.filter(event => event.date === key);
               const active = key === selectedDate;
               const isToday = key === dateKey(today);
               return (
@@ -148,6 +161,7 @@ export default function MonthCalendar() {
                   <span className="day-number">{date.getDate()}</span>
                   <span className="hebrew-day">{hebrewDate(date)}</span>
                   <span className="day-dots">
+                    {jewishDayEvents.length > 0 && <i className="event-dot jewish" title={jewishDayEvents.map(event => event.title).join(', ')} />}
                     {dayEvents.slice(0, 3).map(event => <i key={event.id} className={'event-dot ' + event.kind} />)}
                   </span>
                 </button>
@@ -168,6 +182,7 @@ export default function MonthCalendar() {
               <small>היום שנבחר</small>
               <h3>{new Intl.DateTimeFormat('he-IL', { weekday: 'long', day: 'numeric', month: 'long' }).format(fromDateKey(selectedDate))}</h3>
               <p>{hebrewDate(fromDateKey(selectedDate))}</p>
+              {selectedJewishEvents.length > 0 && <div className="jewish-day-events">{selectedJewishEvents.map(event => <span key={event.id}><Star size={12} /> {event.title}</span>)}</div>}
             </div>
             <span className="selected-day-icon"><CalendarDays /></span>
           </div>
@@ -193,6 +208,7 @@ export default function MonthCalendar() {
             </form>
           )}
 
+          {selectedJewishEvents.length > 0 && <div className="jewish-events-list"><b>מועדי ישראל ופרשת השבוע</b>{selectedJewishEvents.map(event => <div key={event.id}>{event.title}</div>)}</div>}
           <div className="selected-events">
             <div className="selected-events-title"><b>אירועים ביום זה</b><span>{selectedEvents.length}</span></div>
             {selectedEvents.length === 0 ? (
@@ -215,7 +231,7 @@ export default function MonthCalendar() {
           </div>
         </aside>
       </div>
-      <p className="calendar-storage-note">האירועים נשמרים בדפדפן ובמכשיר הנוכחי בלבד. סנכרון לחשבון Google יתווסף בשלב נפרד.</p>
+      <p className="calendar-storage-note">מועדי ישראל ופרשות השבוע מחושבים באמצעות ספריית Hebcal. האירועים האישיים נשמרים בדפדפן ובמכשיר הנוכחי בלבד; סנכרון לחשבון Google יתווסף בשלב נפרד.</p>
     </section>
   );
 }
