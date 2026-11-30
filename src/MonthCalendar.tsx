@@ -1,45 +1,37 @@
 import { useEffect, useMemo, useState } from 'react';
 import { CalendarDays, ChevronLeft, ChevronRight, Plus, Trash2, X, Star, Pencil } from 'lucide-react';
-import { calendar as hebcal, HDate, gematriya, HebrewCalendar } from '@hebcal/core';
+import { HDate, gematriya, HebrewCalendar } from '@hebcal/core';
 import './month-calendar.css';
+import { formHebrewDate, hebrewDate, HebrewDateFields, Repeat, repeatLabels } from './scheduleDate';
+import { dateKey, fromDateKey, jewishEvents as getJewishEvents, readStored } from './jewishDay';
 
-type EventKind = 'personal' | 'birthday' | 'anniversary' | 'yahrzeit' | 'reminder';
+export type EventKind = 'personal' | 'birthday' | 'anniversary' | 'yahrzeit' | 'reminder' | 'task';
 type JewishDayEvent = { id: string; title: string; date: string; category: string };
-type CalendarEvent = {
+export type CalendarEvent = {
   id: string;
   title: string;
   date: string;
   kind: EventKind;
   notes: string;
-  repeat?: 'none' | 'gregorian' | 'hebrew';
+  time?: string;
+  priority?: 'normal' | 'high';
+  alert?: number;
+  sound?: boolean;
+  repeat?: Repeat;
+  completedDates?: string[];
 };
 
-const STORAGE_KEY = 'jc.events.v1';
+export const STORAGE_KEY = 'jc.events.v1';
 const weekdays = ['יום א׳', 'יום ב׳', 'יום ג׳', 'יום ד׳', 'יום ה׳', 'יום ו׳', 'שבת'];
-const kindLabels: Record<EventKind, string> = {
+export const kindLabels: Record<EventKind, string> = {
   personal: 'אירוע אישי',
   birthday: 'יום הולדת',
   anniversary: 'יום נישואין / יום שנה',
   yahrzeit: 'יארצייט / אזכרה',
   reminder: 'תזכורת',
+  task: 'משימה',
 };
 
-function dateKey(date: Date) {
-  const y = date.getFullYear();
-  const m = String(date.getMonth() + 1).padStart(2, '0');
-  const d = String(date.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
-}
-
-function fromDateKey(value: string) {
-  const [y, m, d] = value.split('-').map(Number);
-  return new Date(y, m - 1, d, 12);
-}
-
-export function hebrewDate(date: Date, year = false) {
-  const h = new HDate(date);
-  return gematriya(h.getDate()) + ' ב' + new Intl.DateTimeFormat('he-IL-u-ca-hebrew', {month:'long'}).format(date) + (year ? ' ' + gematriya(h.getFullYear()) : '');
-}
 function monthStart(date: Date, mode = 'hebrew') {
   const d = new Date(date.getFullYear(), date.getMonth(), date.getDate(), 12);
   d.setDate(d.getDate() - (mode === 'hebrew' ? new HDate(d).getDate() : d.getDate()) + 1);
@@ -54,18 +46,17 @@ function hebrewMonthDay(date: Date) {
   return gematriya(new HDate(date).getDate());
 }
 
-function readEvents(): CalendarEvent[] {
-  try {
-    const value = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
-    return Array.isArray(value) ? value : [];
-  } catch {
-    return [];
-  }
+export function readEvents(): CalendarEvent[] {
+  const value = readStored<CalendarEvent[]>(STORAGE_KEY, []);
+  return Array.isArray(value) ? value : [];
 }
 
-function occursOn(event: CalendarEvent, key: string) {
+export function occursOn(event: CalendarEvent, key: string) {
+  if (event.date === key) return true;
+  if (key < event.date) return false;
+  if (event.repeat === 'weekly') return fromDateKey(key).getDay() === fromDateKey(event.date).getDay();
+  if (event.repeat === 'monthly') return key.slice(8) === event.date.slice(8);
   if (event.repeat === 'hebrew') {
-    if (key < event.date) return false;
     const original = fromDateKey(event.date);
     const year = new HDate(fromDateKey(key)).getFullYear();
     const occurrence = event.kind === 'yahrzeit'
@@ -73,27 +64,27 @@ function occursOn(event: CalendarEvent, key: string) {
       : HebrewCalendar.getBirthdayOrAnniversary(year, original);
     return occurrence !== undefined && dateKey(occurrence.greg()) === key;
   }
-  if (event.date === key) return true;
-  return event.repeat === 'gregorian' && key >= event.date && key.slice(5) === event.date.slice(5);
+  return event.repeat === 'gregorian' && key.slice(5) === event.date.slice(5);
 }
 
-export default function MonthCalendar() {
-  const today = new Date();
+export default function MonthCalendar({ todayKey, date, setDate, israel, events, setEvents, tasks }: {
+  todayKey: string; date: string; setDate: (date: string) => void; israel: boolean;
+  events: CalendarEvent[]; tasks: CalendarEvent[]; setEvents: React.Dispatch<React.SetStateAction<CalendarEvent[]>>;
+}) {
+  const today = fromDateKey(todayKey);
   const [mode, setMode] = useState(() => localStorage.getItem('jc.calendar.mode') === 'gregorian' ? 'gregorian' : 'hebrew');
-  const [visibleMonth, setVisibleMonth] = useState(() => monthStart(today, mode));
-  const [selectedDate, setSelectedDate] = useState(dateKey(today));
-  const [events, setEvents] = useState<CalendarEvent[]>(readEvents);
+  const [visibleMonth, setVisibleMonth] = useState(() => monthStart(fromDateKey(date), mode));
+  const selectedDate = date;
+  const setSelectedDate = setDate;
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [eventDate, setEventDate] = useState(dateKey(today));
   const [title, setTitle] = useState('');
   const [kind, setKind] = useState<EventKind>('personal');
   const [notes, setNotes] = useState('');
-  const [repeat, setRepeat] = useState<'none' | 'gregorian' | 'hebrew'>('none');
+  const [repeat, setRepeat] = useState<Repeat>('none');
 
-  useEffect(() => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(events));
-  }, [events]);
+  useEffect(() => setVisibleMonth(monthStart(fromDateKey(date), mode)), [date, mode]);
 
   const cells = useMemo(() => {
     const first = visibleMonth;
@@ -106,22 +97,22 @@ export default function MonthCalendar() {
     });
   }, [visibleMonth, mode]);
 
-  const selectedEvents = events
+  const entries = [...events, ...tasks];
+  const selectedEvents = entries
     .filter(event => occursOn(event, selectedDate))
     .sort((a, b) => a.title.localeCompare(b.title, 'he'));
 
   const jewishEvents = useMemo<JewishDayEvent[]>(() => {
-    const years = [...new Set(cells.map(date => new HDate(date).getFullYear()))];
-    const generated = years.flatMap(year => hebcal({ year, isHebrewYear: true, il: true, sedrot: true, omer: true }));
+    const generated = getJewishEvents(dateKey(cells[0]), dateKey(cells[cells.length - 1]), israel);
     return generated.map((event, index) => {
       const gregorianDate = event.getDate().greg();
       return { id: 'jewish-' + index + '-' + dateKey(gregorianDate), title: event.render('he') || event.getDesc(), date: dateKey(gregorianDate), category: event.getDesc() };
     });
-  }, [cells]);
+  }, [cells, israel]);
 
   const selectedJewishEvents = jewishEvents.filter(event => event.date === selectedDate);
 
-  const monthEvents = events.filter(event => cells.some(date => dateKey(monthStart(date, mode)) === dateKey(visibleMonth) && occursOn(event, dateKey(date))));
+  const monthEvents = entries.filter(event => cells.some(date => dateKey(monthStart(date, mode)) === dateKey(visibleMonth) && occursOn(event, dateKey(date))));
 
   function toggleMode() {
     const next = mode === 'hebrew' ? 'gregorian' : 'hebrew';
@@ -138,6 +129,13 @@ export default function MonthCalendar() {
     setSelectedDate(dateKey(first));
   }
 
+  const [time, setTime] = useState('');
+  const [priority, setPriority] = useState<'normal' | 'high'>('normal');
+  const [alert, setAlert] = useState('');
+  const [sound, setSound] = useState(false);
+  const [hebrewInput, setHebrewInput] = useState(false);
+  const [dateError, setDateError] = useState('');
+
   function openEvent(existing?: CalendarEvent) {
     setEditingId(existing?.id ?? null);
     setTitle(existing?.title ?? '');
@@ -145,16 +143,31 @@ export default function MonthCalendar() {
     setKind(existing?.kind ?? 'personal');
     setRepeat(existing?.repeat ?? 'none');
     setEventDate(existing?.date ?? selectedDate);
+    setTime(existing?.time ?? '');
+    setPriority(existing?.priority ?? 'normal');
+    setAlert(existing?.alert === undefined ? '' : String(existing.alert));
+    setSound(existing?.sound ?? false);
+    setHebrewInput(false);
+    setDateError('');
     setShowForm(true);
   }
 
   function addEvent(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!title.trim() || !eventDate) return;
+    const originalDate = hebrewInput ? formHebrewDate(event.currentTarget) : eventDate;
+    if (!originalDate) {
+      setDateError('התאריך שהוזן אינו קיים.');
+      return;
+    }
+    if (!title.trim()) return;
     const updated: CalendarEvent = {
       id: editingId ?? crypto.randomUUID(),
       title: title.trim(),
-      date: eventDate,
+      date: originalDate,
+      time: time || undefined,
+      priority,
+      alert: time && alert !== '' ? Number(alert) : undefined,
+      sound,
       kind,
       notes: notes.trim(),
       repeat,
@@ -170,7 +183,7 @@ export default function MonthCalendar() {
 
   function removeEvent(id: string) {
     const item = events.find(event => event.id === id);
-    if (item?.repeat && item.repeat !== 'none' && !window.confirm('למחוק את האירוע ואת כל המופעים השנתיים שלו?')) return;
+    if (item?.repeat && item.repeat !== 'none' && !window.confirm('למחוק את האירוע ואת כל המופעים שלו?')) return;
     setEvents(current => current.filter(event => event.id !== id));
     if (editingId === id) { setEditingId(null); setShowForm(false); }
   }
@@ -200,7 +213,7 @@ export default function MonthCalendar() {
             {cells.map((date, index) => {
               const key = dateKey(date);
               const inMonth = dateKey(monthStart(date, mode)) === dateKey(visibleMonth);
-              const dayEvents = events.filter(event => occursOn(event, key));
+              const dayEvents = entries.filter(event => occursOn(event, key));
               const jewishDayEvents = jewishEvents.filter(event => event.date === key);
               const active = key === selectedDate;
               const isToday = key === dateKey(today);
@@ -252,23 +265,33 @@ export default function MonthCalendar() {
               </label>
               <label>סוג האירוע
                 <select value={kind} onChange={event => setKind(event.target.value as EventKind)}>
-                  {Object.entries(kindLabels).map(([value, label]) => <option value={value} key={value}>{label}</option>)}
+                  {Object.entries(kindLabels).filter(([value]) => value !== 'task').map(([value, label]) => <option value={value} key={value}>{label}</option>)}
                 </select>
               </label>
-              <label>תאריך מקורי (לועזי)
+              <label>סוג תאריך
+                <select value={hebrewInput ? 'hebrew' : 'civil'} onChange={event => { setHebrewInput(event.target.value === 'hebrew'); setDateError(''); }}>
+                  <option value="civil">לועזי</option><option value="hebrew">עברי</option>
+                </select>
+              </label>
+              {hebrewInput ? <HebrewDateFields initial={eventDate || selectedDate} /> : <label>תאריך מקורי (לועזי)
                 <input type="date" required value={eventDate} onChange={event => setEventDate(event.target.value)} />
                 {eventDate && <small>{hebrewDate(fromDateKey(eventDate), true)}</small>}
-              </label>
+              </label>}
+              {dateError && <small role="alert">{dateError}</small>}
+              <label>שעה במיקום הפעיל<input type="time" value={time} onChange={event => setTime(event.target.value)} /></label>
+              <label>עדיפות<select value={priority} onChange={event => setPriority(event.target.value === 'high' ? 'high' : 'normal')}><option value="normal">רגילה</option><option value="high">גבוהה</option></select></label>
+              {time && <><label>התראה בדקות לפני השעה<input type="number" min="0" max="1440" value={alert} onChange={event => setAlert(event.target.value)} placeholder="ללא התראה" /></label>
+              <label className="inline-option"><input type="checkbox" checked={sound} onChange={event => setSound(event.target.checked)} /> צליל להתראה</label></>}
               <label>חזרה על האירוע
-                <select value={repeat} onChange={event => setRepeat(event.target.value as 'none' | 'gregorian' | 'hebrew')}>
-                  <option value="none">חד פעמי</option><option value="gregorian">כל שנה בתאריך הלועזי</option><option value="hebrew">כל שנה בתאריך העברי</option>
+                <select value={repeat} onChange={event => setRepeat(event.target.value as Repeat)}>
+                  {Object.entries(repeatLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
                 </select>
               </label>
               {repeat === 'hebrew' && kind === 'yahrzeit' && <small>יש להזין את תאריך הפטירה המקורי. החישוב לפי כללי Hebcal; יש לוודא התאמה למנהג המשפחה ולתאריך העברי בפועל, במיוחד לאחר השקיעה.</small>}
               <label>הערות (לא חובה)
                 <textarea value={notes} onChange={event => setNotes(event.target.value)} placeholder="פרטים נוספים..." rows={2} maxLength={300} />
               </label>
-              <button className="save-calendar-event" type="submit" disabled={!title.trim() || !eventDate}>{editingId ? 'שמירת השינויים בכל המופעים' : 'שמירת האירוע'}</button>
+              <button className="save-calendar-event" type="submit" disabled={!title.trim() || (!eventDate && !hebrewInput)}>{editingId ? 'שמירת השינויים בכל המופעים' : 'שמירת האירוע'}</button>
             </form>
           )}
 
@@ -281,12 +304,13 @@ export default function MonthCalendar() {
               <article className="calendar-event-item" key={event.id}>
                 <i className={'event-dot ' + event.kind} />
                 <div className="calendar-event-copy">
-                  <b>{event.title}</b>
-                  <small>{kindLabels[event.kind]}{event.repeat === 'gregorian' ? ' · חוזר לפי הלועזי' : event.repeat === 'hebrew' ? ' · חוזר לפי העברי' : ''}</small>
+                  <b>{event.title} {event.time && <time>{event.time}</time>}</b>
+                  <small>{kindLabels[event.kind]}{event.repeat && event.repeat !== 'none' ? ' · ' + repeatLabels[event.repeat] : ''}</small>
                   {event.notes && <p>{event.notes}</p>}
+                  {event.completedDates?.includes(selectedDate) && <small>הושלמה</small>}
                 </div>
-                <button type="button" onClick={() => openEvent(event)} aria-label={`עריכת ${event.title}`}><Pencil size={16} /></button>
-                <button type="button" onClick={() => removeEvent(event.id)} aria-label={`מחיקת ${event.title}`}><Trash2 size={16} /></button>
+                {event.kind !== 'task' && <><button type="button" onClick={() => openEvent(event)} aria-label={`עריכת ${event.title}`}><Pencil size={16} /></button>
+                <button type="button" onClick={() => removeEvent(event.id)} aria-label={`מחיקת ${event.title}`}><Trash2 size={16} /></button></>}
               </article>
             ))}
           </div>

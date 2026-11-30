@@ -1,0 +1,97 @@
+import { useEffect, useMemo, useState } from 'react';
+import { Temporal } from 'temporal-polyfill';
+import { CalendarEvent, occursOn } from './MonthCalendar';
+import { Preferences } from './CalendarSettings';
+import { clock, dailyTimes, Place, quietJewishDay, readStored, shiftDate, TimeId, timeLabels } from './jewishDay';
+
+type Reminder = { id: string; title: string; at: number; sound?: boolean; high?: boolean };
+const minute = 60_000;
+
+function eventTime(day: string, time: string, zone: string) {
+  return Temporal.PlainDateTime.from(`${day}T${time}`).toZonedDateTime(zone).epochMilliseconds;
+}
+
+export function useReminders(now: Date, today: string, place: Place, events: CalendarEvent[], preferences: Preferences) {
+  const [dismissed, setDismissed] = useState<Record<string, number>>(() => readStored('jc.alerts.dismissed', {}));
+  const [snoozed, setSnoozed] = useState<Reminder[]>(() => readStored('jc.alerts.snoozed', []));
+  const [queue, setQueue] = useState<Reminder[]>([]);
+  const shown = queue[0];
+  const candidates = useMemo(() => {
+    const result: Reminder[] = [];
+    for (let offset = -1; offset < 8; offset++) {
+      const day = shiftDate(today, offset);
+      for (const event of events) {
+        if (!event.time || event.alert === undefined || !occursOn(event, day) || event.completedDates?.includes(day)) continue;
+        result.push({ id: `${event.id}-${day}-${event.time}-${event.alert}-${place.zone}`, title: event.title, at: eventTime(day, event.time, place.zone) - event.alert * minute, sound: event.sound, high: event.priority === 'high' });
+      }
+      if (!Object.keys(preferences.alerts).length) continue;
+      const times = dailyTimes(day, place);
+      for (const id of Object.keys(preferences.alerts) as TimeId[]) {
+        const lead = preferences.alerts[id];
+        const time = times[id];
+        if (lead === undefined || !time || !Number.isFinite(+time)) continue;
+        result.push({ id: `${place.id}-${id}-${day}-${lead}`, title: timeLabels[id], at: +time - lead * minute, sound: preferences.timeSounds?.[id] });
+      }
+    }
+    return [...result, ...snoozed].sort((a, b) => a.at - b.at);
+  }, [events, today, place, preferences.alerts, preferences.timeSounds, snoozed]);
+  const todayTimes = useMemo(() => preferences.quiet ? dailyTimes(today, place) : undefined, [preferences.quiet, today, place]);
+  const jewishQuiet = Boolean(todayTimes && quietJewishDay(today, todayTimes, now, place.israel));
+  const { quietFrom, quietUntil } = preferences;
+  const localTime = clock(now, place.zone);
+  const quiet = jewishQuiet || Boolean(quietFrom && quietUntil && quietFrom !== quietUntil
+    && (quietFrom < quietUntil ? localTime >= quietFrom && localTime < quietUntil : localTime >= quietFrom || localTime < quietUntil));
+
+  useEffect(() => {
+    localStorage.setItem('jc.alerts.dismissed', JSON.stringify(dismissed));
+    localStorage.setItem('jc.alerts.snoozed', JSON.stringify(snoozed));
+  }, [dismissed, snoozed]);
+
+  useEffect(() => {
+    const due = candidates.filter(reminder => !dismissed[reminder.id] && reminder.at <= +now && reminder.at > +now - 2 * minute)
+      .sort((a, b) => Number(Boolean(b.high)) - Number(Boolean(a.high)) || a.at - b.at);
+    if (!due.length) return;
+    setDismissed(previous => Object.fromEntries([
+      ...Object.entries(previous).filter(([, stamp]) => stamp > +now - 9 * 86400_000),
+      ...due.map(reminder => [reminder.id, +now] as const),
+    ]));
+    setSnoozed(previous => previous.filter(item => !due.some(reminder => reminder.id === item.id) && item.at > +now - 2 * minute));
+    if (quiet) return;
+    setQueue(previous => [...previous, ...due]);
+    if (preferences.alertMode === 'system' && 'Notification' in window && Notification.permission === 'granted') {
+      try {
+        for (const reminder of due) new Notification(reminder.title, { tag: reminder.id, silent: true });
+      } catch {
+        // Some mobile browsers support notifications only through a service worker.
+      }
+    }
+    if (due.some(reminder => reminder.sound) && 'AudioContext' in window) {
+      try {
+        const audio = new AudioContext();
+        const oscillator = audio.createOscillator();
+        const gain = audio.createGain();
+        oscillator.connect(gain).connect(audio.destination);
+        gain.gain.value = 0.08;
+        oscillator.frequency.value = 660;
+        oscillator.start();
+        oscillator.stop(audio.currentTime + 0.25);
+        oscillator.onended = () => { void audio.close(); };
+        if (audio.state === 'suspended') void audio.close();
+      } catch {
+        // The browser may require a user gesture before allowing audio.
+      }
+    }
+  }, [candidates, dismissed, now, preferences.alertMode, quiet]);
+
+  function snooze() {
+    if (!shown) return;
+    const at = Date.now() + 5 * minute;
+    setSnoozed(previous => [...previous, { ...shown, id: `${shown.id}-snooze-${at}`, at }]);
+    setQueue(previous => previous.slice(1));
+  }
+
+  return {
+    shown, snooze, close: () => setQueue(previous => previous.slice(1)),
+    next: candidates.find(reminder => reminder.at > +now && !dismissed[reminder.id]),
+  };
+}
