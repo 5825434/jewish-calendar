@@ -1,6 +1,7 @@
-import { CalendarEvent, kindLabels, occursOn, hebrewDate } from './MonthCalendar';
+import { CalendarEvent, kindLabels, occursOn } from './MonthCalendar';
 import { dateKey, fromDateKey, jewishEvents, shiftDate } from './jewishDay';
 import { useMemo, useState } from 'react';
+import { hebrewDate } from './scheduleDate';
 
 export default function Agenda({ date, days, israel, events, openDay }: {
   date: string; days: number; israel: boolean; events: CalendarEvent[]; openDay: (date: string) => void;
@@ -29,7 +30,7 @@ export default function Agenda({ date, days, israel, events, openDay }: {
     {rows.map(row => <div className="agenda-day" key={row.key}>
       <button className="date-link" onClick={() => openDay(row.key)}>{hebrewDate(fromDateKey(row.key))} · {new Intl.DateTimeFormat('he-IL', { weekday: 'short', day: 'numeric', month: 'short' }).format(fromDateKey(row.key))}</button>
       {row.jewish.map((event, i) => <p key={i}>{event.render('he')}</p>)}
-      {row.personal.map(event => <p key={event.id}>{event.time && <time>{event.time} · </time>}{event.title} <small>{kindLabels[event.kind]}</small></p>)}
+      {row.personal.map(event => <p key={event.id}>{event.time && <time>{event.time} · </time>}{event.title} <small>{kindLabels[event.kind]}{event.completedDates?.includes(row.key) ? ' · הושלמה' : ''}</small></p>)}
       {!row.jewish.length && !row.personal.length && <small>אין אירועים</small>}
     </div>)}
   </section>;

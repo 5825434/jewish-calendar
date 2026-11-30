@@ -8,6 +8,9 @@ export type Preferences = {
   times: TimeId[];
   hidden: ('times' | 'tasks' | 'reminders')[];
   quiet: boolean;
+  quietFrom?: string;
+  quietUntil?: string;
+  timeSounds?: Partial<Record<TimeId, boolean>>;
   alerts: Partial<Record<TimeId, number>>;
   alertMode: 'app' | 'system';
 };
@@ -108,6 +111,7 @@ export default function CalendarSettings({ preferences, save, close }: {
               {enabled && <div><button type="button" aria-label={`הקדמת ${timeLabels[id]} בתצוגה`} disabled={index === 0} onClick={() => move(index, -1)}>↑</button>
               <button type="button" aria-label={`דחיית ${timeLabels[id]} בתצוגה`} disabled={index === draft.times.length - 1} onClick={() => move(index, 1)}>↓</button></div>}
               <label>התראה מראש בדקות<input type="number" min="0" max="1440" placeholder="ללא התראה" value={draft.alerts[id] ?? ''} onChange={event => setDraft({ ...draft, alerts: { ...draft.alerts, [id]: event.target.value === '' ? undefined : Number(event.target.value) } })} /></label>
+              {draft.alerts[id] !== undefined && <label className="inline-option"><input type="checkbox" checked={draft.timeSounds?.[id] ?? false} onChange={event => setDraft({ ...draft, timeSounds: { ...draft.timeSounds, [id]: event.target.checked } })} /> צליל להתראה</label>}
             </div>;
           })}
         </details>
@@ -116,6 +120,10 @@ export default function CalendarSettings({ preferences, save, close }: {
             <option value="app">ביישום</option><option value="system">ביישום ובמערכת, בכפוף להרשאה</option>
           </select></label>
           <label className="inline-option"><input type="checkbox" checked={draft.quiet} onChange={event => setDraft({ ...draft, quiet: event.target.checked })} /> השתקת התראות בשבת וביום טוב</label>
+          <div className="form-row">
+            <label>תחילת שעות שקטות<input type="time" value={draft.quietFrom ?? ''} onChange={event => setDraft({ ...draft, quietFrom: event.target.value })} /></label>
+            <label>סיום שעות שקטות<input type="time" value={draft.quietUntil ?? ''} onChange={event => setDraft({ ...draft, quietUntil: event.target.value })} /></label>
+          </div>
         </details>
         <button className="primary" type="submit">שמירה</button>
       </form>

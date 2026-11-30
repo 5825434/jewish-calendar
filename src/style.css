@@ -37,3 +37,8 @@
   .sidebar nav { flex: 1; flex-direction: row; }
   .dateNav button { padding: 7px; }
 }
+.task-details { flex-basis: 100%; color: var(--muted); font-size: 12px; }
+.task-details > .form-row { margin-top: 9px; }
+.task-details label { display: grid; gap: 4px; }
+.fullTask .task-due { font-size: 11px; text-align: right; }
+.fullTask button:disabled { opacity: .55; }

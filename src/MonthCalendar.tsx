@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { CalendarDays, ChevronLeft, ChevronRight, Plus, Trash2, X, Star, Pencil } from 'lucide-react';
 import { HDate, gematriya, HebrewCalendar } from '@hebcal/core';
 import './month-calendar.css';
+import { formHebrewDate, hebrewDate, HebrewDateFields, Repeat, repeatLabels } from './scheduleDate';
 import { dateKey, fromDateKey, jewishEvents as getJewishEvents, readStored } from './jewishDay';
 
 export type EventKind = 'personal' | 'birthday' | 'anniversary' | 'yahrzeit' | 'reminder' | 'task';
@@ -16,7 +17,8 @@ export type CalendarEvent = {
   priority?: 'normal' | 'high';
   alert?: number;
   sound?: boolean;
-  repeat?: 'none' | 'gregorian' | 'hebrew' | 'weekly' | 'monthly';
+  repeat?: Repeat;
+  completedDates?: string[];
 };
 
 export const STORAGE_KEY = 'jc.events.v1';
@@ -30,10 +32,6 @@ export const kindLabels: Record<EventKind, string> = {
   task: 'משימה',
 };
 
-export function hebrewDate(date: Date, year = false) {
-  const h = new HDate(date);
-  return gematriya(h.getDate()) + ' ב' + new Intl.DateTimeFormat('he-IL-u-ca-hebrew', {month:'long'}).format(date) + (year ? ' ' + gematriya(h.getFullYear()) : '');
-}
 function monthStart(date: Date, mode = 'hebrew') {
   const d = new Date(date.getFullYear(), date.getMonth(), date.getDate(), 12);
   d.setDate(d.getDate() - (mode === 'hebrew' ? new HDate(d).getDate() : d.getDate()) + 1);
@@ -84,7 +82,7 @@ export default function MonthCalendar({ todayKey, date, setDate, israel, events,
   const [title, setTitle] = useState('');
   const [kind, setKind] = useState<EventKind>('personal');
   const [notes, setNotes] = useState('');
-  const [repeat, setRepeat] = useState<'none' | 'gregorian' | 'hebrew' | 'weekly' | 'monthly'>('none');
+  const [repeat, setRepeat] = useState<Repeat>('none');
 
   useEffect(() => setVisibleMonth(monthStart(fromDateKey(date), mode)), [date, mode]);
 
@@ -156,20 +154,12 @@ export default function MonthCalendar({ todayKey, date, setDate, israel, events,
 
   function addEvent(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    let originalDate = eventDate;
-    if (hebrewInput) {
-      const data = new FormData(event.currentTarget);
-      const day = Number(data.get('hebrewDay'));
-      const month = Number(data.get('hebrewMonth'));
-      const year = Number(data.get('hebrewYear'));
-      const date = new HDate(day, month, year);
-      if (date.getDate() !== day || date.getMonth() !== month || date.getFullYear() !== year) {
-        setDateError('התאריך העברי אינו קיים בשנה שנבחרה.');
-        return;
-      }
-      originalDate = dateKey(date.greg());
+    const originalDate = hebrewInput ? formHebrewDate(event.currentTarget) : eventDate;
+    if (!originalDate) {
+      setDateError('התאריך שהוזן אינו קיים.');
+      return;
     }
-    if (!title.trim() || !originalDate) return;
+    if (!title.trim()) return;
     const updated: CalendarEvent = {
       id: editingId ?? crypto.randomUUID(),
       title: title.trim(),
@@ -283,13 +273,7 @@ export default function MonthCalendar({ todayKey, date, setDate, israel, events,
                   <option value="civil">לועזי</option><option value="hebrew">עברי</option>
                 </select>
               </label>
-              {hebrewInput ? <div className="form-row">
-                <label>יום עברי<input name="hebrewDay" type="number" min="1" max="30" required defaultValue={new HDate(fromDateKey(eventDate || selectedDate)).getDate()} /></label>
-                <label>חודש עברי<select name="hebrewMonth" defaultValue={new HDate(fromDateKey(eventDate || selectedDate)).getMonth()}>
-                  {['ניסן', 'אייר', 'סיוון', 'תמוז', 'אב', 'אלול', 'תשרי', 'חשוון', 'כסלו', 'טבת', 'שבט', 'אדר / אדר א׳', 'אדר ב׳'].map((name, i) => <option key={name} value={i + 1}>{name}</option>)}
-                </select></label>
-                <label>שנה עברית<input name="hebrewYear" type="number" min="4000" max="6500" required defaultValue={new HDate(fromDateKey(eventDate || selectedDate)).getFullYear()} /></label>
-              </div> : <label>תאריך מקורי (לועזי)
+              {hebrewInput ? <HebrewDateFields initial={eventDate || selectedDate} /> : <label>תאריך מקורי (לועזי)
                 <input type="date" required value={eventDate} onChange={event => setEventDate(event.target.value)} />
                 {eventDate && <small>{hebrewDate(fromDateKey(eventDate), true)}</small>}
               </label>}
@@ -299,8 +283,8 @@ export default function MonthCalendar({ todayKey, date, setDate, israel, events,
               {time && <><label>התראה בדקות לפני השעה<input type="number" min="0" max="1440" value={alert} onChange={event => setAlert(event.target.value)} placeholder="ללא התראה" /></label>
               <label className="inline-option"><input type="checkbox" checked={sound} onChange={event => setSound(event.target.checked)} /> צליל להתראה</label></>}
               <label>חזרה על האירוע
-                <select value={repeat} onChange={event => setRepeat(event.target.value as 'none' | 'gregorian' | 'hebrew' | 'weekly' | 'monthly')}>
-                  <option value="none">חד פעמי</option><option value="weekly">כל שבוע</option><option value="monthly">כל חודש לועזי</option><option value="gregorian">כל שנה בתאריך הלועזי</option><option value="hebrew">כל שנה בתאריך העברי</option>
+                <select value={repeat} onChange={event => setRepeat(event.target.value as Repeat)}>
+                  {Object.entries(repeatLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
                 </select>
               </label>
               {repeat === 'hebrew' && kind === 'yahrzeit' && <small>יש להזין את תאריך הפטירה המקורי. החישוב לפי כללי Hebcal; יש לוודא התאמה למנהג המשפחה ולתאריך העברי בפועל, במיוחד לאחר השקיעה.</small>}
@@ -321,8 +305,9 @@ export default function MonthCalendar({ todayKey, date, setDate, israel, events,
                 <i className={'event-dot ' + event.kind} />
                 <div className="calendar-event-copy">
                   <b>{event.title} {event.time && <time>{event.time}</time>}</b>
-                  <small>{kindLabels[event.kind]}{event.repeat === 'gregorian' ? ' · חוזר לפי הלועזי' : event.repeat === 'hebrew' ? ' · חוזר לפי העברי' : event.repeat === 'weekly' ? ' · חוזר כל שבוע' : event.repeat === 'monthly' ? ' · חוזר כל חודש לועזי' : ''}</small>
+                  <small>{kindLabels[event.kind]}{event.repeat && event.repeat !== 'none' ? ' · ' + repeatLabels[event.repeat] : ''}</small>
                   {event.notes && <p>{event.notes}</p>}
+                  {event.completedDates?.includes(selectedDate) && <small>הושלמה</small>}
                 </div>
                 {event.kind !== 'task' && <><button type="button" onClick={() => openEvent(event)} aria-label={`עריכת ${event.title}`}><Pencil size={16} /></button>
                 <button type="button" onClick={() => removeEvent(event.id)} aria-label={`מחיקת ${event.title}`}><Trash2 size={16} /></button></>}

@@ -2,11 +2,37 @@ import { useEffect, useMemo, useState } from 'react';
 import { Bell, CalendarDays, Check, ChevronLeft, ChevronRight, Clock3, MapPin, Moon, Pencil, Plus, Settings, Sun, Sunset, Trash2 } from 'lucide-react';
 import Agenda from './Agenda';
 import CalendarSettings, { Preferences } from './CalendarSettings';
-import MonthCalendar, { CalendarEvent, hebrewDate, occursOn, readEvents, STORAGE_KEY } from './MonthCalendar';
+import MonthCalendar, { CalendarEvent, occursOn, readEvents, STORAGE_KEY } from './MonthCalendar';
 import { clock, dailyTimes, fromDateKey, hebrewDayKey, jewishEvents, localDateKey, places, readStored, shiftDate, timeIds, timeLabels } from './jewishDay';
 import { useReminders } from './reminders';
+import { formHebrewDate, hebrewDate, Repeat, repeatLabels } from './scheduleDate';
+import TaskDetails, { TaskSettings, taskDefaults } from './TaskDetails';
 
-type Task = { id: string; title: string; done: boolean; date?: string };
+type Task = {
+  id: string; title: string; done: boolean; date?: string; repeat?: Repeat;
+  time?: string; alert?: number; priority?: 'normal' | 'high'; sound?: boolean; doneDates?: string[];
+};
+
+function isRecurring(task: Task) {
+  return task.date && task.repeat && task.repeat !== 'none';
+}
+
+function taskDone(task: Task, day: string) {
+  return isRecurring(task) ? Boolean(task.doneDates?.includes(day)) : task.done;
+}
+
+function taskEntry(task: Task): CalendarEvent | undefined {
+  if (!task.date) return undefined;
+  const { id, title, date, repeat, time, alert, priority, sound } = task;
+  return { id, title, date, repeat, time, alert, priority, sound, kind: 'task', notes: '',
+    completedDates: isRecurring(task) ? task.doneDates : task.done ? [date] : [] };
+}
+
+function taskOnDate(task: Task, day: string) {
+  const entry = taskEntry(task);
+  return !entry || occursOn(entry, day);
+}
+
 type Tab = 'day' | 'tasks' | 'calendar';
 type View = 'week' | 'month' | 'agenda';
 const tabLabels = { day: 'היום', calendar: 'לוח שנה', tasks: 'משימות' };
@@ -31,6 +57,10 @@ export default function App() {
   const [events, setEvents] = useState<CalendarEvent[]>(readEvents);
   const [draft, setDraft] = useState('');
   const [taskDate, setTaskDate] = useState('');
+  const [taskHebrew, setTaskHebrew] = useState(false);
+  const [taskSettings, setTaskSettings] = useState<TaskSettings>(taskDefaults);
+  const [taskError, setTaskError] = useState('');
+  const [taskFormVersion, setTaskFormVersion] = useState(0);
   const [editing, setEditing] = useState<string>();
   const [tab, setTab] = useState<Tab>('day');
   const [view, setView] = useState<View>('month');
@@ -60,31 +90,65 @@ export default function App() {
   const dark = preferences.theme === 'system' ? systemDark : preferences.theme === 'dark';
   const dayInfo = useMemo(() => jewishEvents(dayKey, dayKey, place.israel), [dayKey, place.israel]);
   const parasha = useMemo(() => jewishEvents(dayKey, shiftDate(dayKey, 6), place.israel).find(event => event.hasFlag('PARSHA_HASHAVUA')), [dayKey, place.israel]);
-  const reminders = useReminders(now, today, place, events, preferences);
-  const dayTasks = tasks.filter(task => !task.date || task.date === date);
-  const agendaEvents = useMemo(() => [...events, ...tasks.flatMap<CalendarEvent>(task => task.date ? [{
-    id: task.id, title: task.title, date: task.date, kind: 'task', notes: task.done ? 'הושלמה' : '',
-  }] : [])], [events, tasks]);
+  const agendaEvents = useMemo(() => [...events, ...tasks.flatMap(task => {
+    const entry = taskEntry(task);
+    return entry ? [entry] : [];
+  })], [events, tasks]);
+  const reminders = useReminders(now, today, place, agendaEvents, preferences);
+  const dayTasks = tasks.filter(task => taskOnDate(task, date));
   const dayEvents = agendaEvents.filter(event => event.kind !== 'task' && occursOn(event, date));
 
   function toggleTask(id: string) {
-    setTasks(previous => previous.map(task => task.id === id ? { ...task, done: !task.done } : task));
+    setTasks(previous => previous.map(task => {
+      if (task.id !== id) return task;
+      if (!isRecurring(task)) return { ...task, done: !task.done };
+      const dates = task.doneDates ?? [];
+      return { ...task, doneDates: dates.includes(date) ? dates.filter(day => day !== date) : [...dates, date] };
+    }));
   }
 
   function clearTaskForm() {
     setDraft('');
     setTaskDate('');
+    setTaskHebrew(false);
+    setTaskSettings(taskDefaults);
+    setTaskError('');
+    setTaskFormVersion(version => version + 1);
     setEditing(undefined);
   }
 
-  function saveTask(event: React.FormEvent) {
+  function saveTask(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const title = draft.trim();
     if (!title) return;
-    const date = taskDate || undefined;
-    if (editing) setTasks(previous => previous.map(task => task.id === editing ? { ...task, title, date } : task));
-    else setTasks(previous => [...previous, { id: crypto.randomUUID(), title, done: false, date }]);
+    const due = taskHebrew ? formHebrewDate(event.currentTarget) : taskDate || undefined;
+    if (taskHebrew && !due) {
+      setTaskError('תאריך היעד העברי אינו קיים.');
+      return;
+    }
+    const repeat = due ? taskSettings.repeat : 'none';
+    const time = due && taskSettings.time ? taskSettings.time : undefined;
+    const update = { title, date: due, repeat, time, priority: taskSettings.priority,
+      alert: time && taskSettings.alert !== '' ? Number(taskSettings.alert) : undefined, sound: taskSettings.sound };
+    if (editing) setTasks(previous => previous.map(task => {
+      if (task.id !== editing) return task;
+      const scheduleChanged = task.date !== due || (task.repeat ?? 'none') !== repeat;
+      return { ...task, ...update, done: repeat === 'none' && !isRecurring(task) && task.done,
+        doneDates: scheduleChanged ? undefined : task.doneDates };
+    }));
+    else setTasks(previous => [...previous, { id: crypto.randomUUID(), done: false, ...update }]);
     clearTaskForm();
+  }
+
+  function editTask(task: Task) {
+    setEditing(task.id);
+    setDraft(task.title);
+    setTaskDate(task.date ?? '');
+    setTaskHebrew(false);
+    setTaskError('');
+    setTaskFormVersion(version => version + 1);
+    setTaskSettings({ repeat: task.repeat ?? 'none', time: task.time ?? '', priority: task.priority ?? 'normal',
+      alert: task.alert === undefined ? '' : String(task.alert), sound: task.sound ?? false });
   }
 
   function savePreferences(value: Preferences) {
@@ -110,7 +174,7 @@ export default function App() {
       <nav aria-label="תפריט ראשי">
         <button className={tab === 'day' ? 'nav active' : 'nav'} aria-current={tab === 'day' ? 'page' : undefined} onClick={() => setTab('day')}><Sun /> היום</button>
         <button className={tab === 'calendar' ? 'nav active' : 'nav'} aria-current={tab === 'calendar' ? 'page' : undefined} onClick={() => setTab('calendar')}><CalendarDays /> לוח שנה</button>
-        <button className={tab === 'tasks' ? 'nav active' : 'nav'} aria-current={tab === 'tasks' ? 'page' : undefined} onClick={() => setTab('tasks')}><Check /> משימות <span className="count">{tasks.filter(task => !task.done).length}</span></button>
+        <button className={tab === 'tasks' ? 'nav active' : 'nav'} aria-current={tab === 'tasks' ? 'page' : undefined} onClick={() => setTab('tasks')}><Check /> משימות <span className="count">{dayTasks.filter(task => !taskDone(task, date)).length}</span></button>
       </nav>
       <div className="sideBottom">
         <div className="location"><MapPin /><div><small>מיקום פעיל</small><b>{place.name}</b></div><button onClick={() => setSettings(true)} aria-label="הגדרות מיקום"><Settings /></button></div>
@@ -130,12 +194,12 @@ export default function App() {
         </div>}
         <div className="welcome">
           <div><h1>{tab === 'day' && isToday ? 'היום שלך' : tab === 'day' ? dateHeb : tabLabels[tab]}</h1>
-          {tab !== 'tasks' && <p>{dateHeb} · {gregorian.format(fromDateKey(date))}</p>}</div>
-          {tab !== 'tasks' && <div className="dateNav">
+          <p>{dateHeb} · {gregorian.format(fromDateKey(date))}</p></div>
+          <div className="dateNav">
             <button onClick={() => setSelection(shiftDate(date, -step))} aria-label="אחורה"><ChevronRight /></button>
             <button onClick={() => setSelection(undefined)}>היום</button>
             <button onClick={() => setSelection(shiftDate(date, step))} aria-label="קדימה"><ChevronLeft /></button>
-          </div>}
+          </div>
         </div>
         {tab === 'day' && <>
           <section className="hero">
@@ -155,8 +219,8 @@ export default function App() {
           </>}
           <div className="panels">
             {!preferences.hidden.includes('tasks') && <section className="panel">
-              <div className="panelHead"><div><h2>המשימות שלי</h2><small>{dayTasks.filter(task => task.done).length} מתוך {dayTasks.length} הושלמו</small></div><button onClick={() => setTab('tasks')}>לכל המשימות ←</button></div>
-              {dayTasks.slice(0, 4).map(task => <button className="task" key={task.id} onClick={() => toggleTask(task.id)} aria-pressed={task.done}><span aria-hidden="true" className={task.done ? 'check checked' : 'check'}>{task.done ? '✓' : ''}</span><span>{task.title}</span></button>)}
+              <div className="panelHead"><div><h2>המשימות שלי</h2><small>{dayTasks.filter(task => taskDone(task, date)).length} מתוך {dayTasks.length} הושלמו</small></div><button onClick={() => setTab('tasks')}>לכל המשימות ←</button></div>
+              {dayTasks.slice(0, 4).map(task => <button className="task" key={task.id} onClick={() => toggleTask(task.id)} aria-pressed={taskDone(task, date)}><span aria-hidden="true" className={taskDone(task, date) ? 'check checked' : 'check'}>{taskDone(task, date) ? '✓' : ''}</span><span>{task.title}</span></button>)}
               {!dayTasks.length && <p className="muted">אין משימות ליום הזה.</p>}
             </section>}
             {!preferences.hidden.includes('reminders') && <section className="panel reminder"><Bell /><h2>התזכורת הבאה</h2>
@@ -175,14 +239,15 @@ export default function App() {
           <h2>המשימות שלי</h2><small>המשימות נשמרות בדפדפן הנוכחי</small>
           <form className="addRow" onSubmit={saveTask}>
             <input aria-label="שם המשימה" value={draft} maxLength={120} required onChange={event => setDraft(event.target.value)} placeholder="מה צריך לזכור?" />
-            <input aria-label="תאריך יעד" type="date" value={taskDate} onChange={event => setTaskDate(event.target.value)} />
             <button type="submit"><Plus /> {editing ? 'שמירה' : 'הוספה'}</button>
             {editing && <button type="button" onClick={clearTaskForm}>ביטול</button>}
+            <TaskDetails key={taskFormVersion} today={date} date={taskDate} setDate={setTaskDate} hebrew={taskHebrew} setHebrew={setTaskHebrew} value={taskSettings} onChange={setTaskSettings} />
+            {taskError && <small role="alert">{taskError}</small>}
           </form>
           {tasks.map(task => <div className="task fullTask" key={task.id}>
-            <button onClick={() => toggleTask(task.id)} aria-pressed={task.done}><span aria-hidden="true" className={task.done ? 'check checked' : 'check'}>{task.done ? '✓' : ''}</span><span className={task.done ? 'strike' : ''}>{task.title}</span></button>
-            {task.date && <small>{hebrewDate(fromDateKey(task.date))}</small>}
-            <button className="delete" onClick={() => { setEditing(task.id); setDraft(task.title); setTaskDate(task.date ?? ''); }} aria-label={`עריכת ${task.title}`}><Pencil size={16} /></button>
+            <button onClick={() => toggleTask(task.id)} disabled={Boolean(isRecurring(task)) && !taskOnDate(task, date)} aria-pressed={taskDone(task, date)}><span aria-hidden="true" className={taskDone(task, date) ? 'check checked' : 'check'}>{taskDone(task, date) ? '✓' : ''}</span><span className={taskDone(task, date) ? 'strike' : ''}>{task.title}</span></button>
+            {task.date && <button className="date-link task-due" onClick={() => setSelection(task.date)}>{hebrewDate(fromDateKey(task.date))}{isRecurring(task) && ' · ' + repeatLabels[task.repeat!]}</button>}
+            <button className="delete" onClick={() => editTask(task)} aria-label={`עריכת ${task.title}`}><Pencil size={16} /></button>
             <button className="delete" onClick={() => { setTasks(previous => previous.filter(item => item.id !== task.id)); if (editing === task.id) clearTaskForm(); }} aria-label={`מחיקת ${task.title}`}><Trash2 size={16} /></button>
           </div>)}
         </section>}
