@@ -1,6 +1,6 @@
 import { calendar, CandleLightingEvent, HDate, HavdalahEvent, Location, Zmanim } from '@hebcal/core';
 
-export type Place = { id: string; name: string; latitude: number; longitude: number; zone: string; israel: boolean; candleMinutes?: number };
+export type Place = { id: string; name: string; latitude: number; longitude: number; zone: string; israel: boolean; candleMinutes?: number; elevation?: number; havdalahMinutes?: number };
 
 export const places: Place[] = [
   { id: 'jerusalem', name: 'ירושלים', latitude: 31.76904, longitude: 35.21633, zone: 'Asia/Jerusalem', israel: true, candleMinutes: 40 },
@@ -60,16 +60,18 @@ export type TimeId = keyof typeof timeLabels;
 export const timeIds = Object.keys(timeLabels) as TimeId[];
 
 function hebcalLocation(place: Place) {
-  return new Location(place.latitude, place.longitude, place.israel, place.zone, place.name);
+  return new Location(place.latitude, place.longitude, place.israel, place.zone, place.name, undefined, undefined, place.elevation);
 }
 
 export function dailyTimes(key: string, place: Place): Partial<Record<TimeId, Date>> {
   const date = new HDate(fromDateKey(key));
   const location = hebcalLocation(place);
-  const times = new Zmanim(location, date, false);
+  const useElevation = Boolean(place.elevation);
+  const times = new Zmanim(location, date, useElevation);
   const timed = calendar({
     start: date, end: date, il: place.israel, location, candlelighting: true,
-    candleLightingMins: place.candleMinutes, havdalahDeg: 8.5,
+    candleLightingMins: place.candleMinutes, useElevation,
+    ...(place.havdalahMinutes === undefined ? { havdalahDeg: 8.5 } : { havdalahMins: place.havdalahMinutes }),
   });
   return {
     dawn: times.alotHaShachar(), recognition: times.misheyakir(),

@@ -52,3 +52,11 @@ test('stays quiet through the end of Shabbat and handles a holiday immediately a
     }
   }
 });
+
+test('supports a custom elevation and fixed havdalah offset', () => {
+  const baseline = dailyTimes('2026-11-28', jerusalem);
+  const custom = dailyTimes('2026-11-28', { ...jerusalem, elevation: 750, havdalahMinutes: 72 });
+  assert.ok(custom.sunset > baseline.sunset);
+  assert.ok(Math.abs((custom.havdalah - custom.sunset) / 60_000 - 72) < 1);
+  assert.equal(+custom.night, +baseline.night);
+});

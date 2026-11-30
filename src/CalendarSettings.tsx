@@ -15,8 +15,8 @@ export type Preferences = {
   alertMode: 'app' | 'system';
 };
 
-export default function CalendarSettings({ preferences, save, close }: {
-  preferences: Preferences; save: (value: Preferences) => void; close: () => void;
+export default function CalendarSettings({ preferences, save, close, backup }: {
+  preferences: Preferences; save: (value: Preferences) => void; close: () => void; backup: React.ReactNode;
 }) {
   const [draft, setDraft] = useState(preferences);
   const [custom, setCustom] = useState(false);
@@ -62,8 +62,14 @@ export default function CalendarSettings({ preferences, save, close }: {
       return;
     }
     const id = crypto.randomUUID();
-    const minutes = String(data.get('candleMinutes'));
-    const place = { id, name, zone, latitude: Number(coords.latitude), longitude: Number(coords.longitude), israel: data.has('israel'), candleMinutes: minutes ? Number(minutes) : undefined };
+    function optionalNumber(key: string) {
+      const value = data.get(key);
+      return value ? Number(value) : undefined;
+    }
+    const place = {
+      id, name, zone, latitude: Number(coords.latitude), longitude: Number(coords.longitude), israel: data.has('israel'),
+      candleMinutes: optionalNumber('candleMinutes'), elevation: optionalNumber('elevation'), havdalahMinutes: optionalNumber('havdalahMinutes'),
+    };
     save({ ...draft, activePlace: id, savedPlaces: [...draft.savedPlaces, place] });
   }
 
@@ -99,6 +105,8 @@ export default function CalendarSettings({ preferences, save, close }: {
           <label>אזור זמן<input dir="ltr" name="zone" required defaultValue={Intl.DateTimeFormat().resolvedOptions().timeZone} /></label>
           <label className="inline-option"><input type="checkbox" name="israel" defaultChecked={Intl.DateTimeFormat().resolvedOptions().timeZone === 'Asia/Jerusalem'} /> לוח ארץ ישראל</label>
           <label>דקות להדלקת נרות לפני השקיעה<input name="candleMinutes" type="number" min="1" max="120" placeholder="ברירת המחדל של Hebcal" /></label>
+          <label>גובה מעל פני הים במטרים<input name="elevation" type="number" min="0" max="9000" placeholder="ברירת המחדל היא 0" /></label>
+          <label>דקות לצאת שבת או חג אחרי השקיעה<input name="havdalahMinutes" type="number" min="1" max="180" placeholder="ברירת המחדל היא 8.5 מעלות" /></label>
         </fieldset>}
         {error && <p role="alert">{error}</p>}
         <details><summary>התאמת מסך היום וזמני היום</summary>
@@ -127,6 +135,7 @@ export default function CalendarSettings({ preferences, save, close }: {
         </details>
         <button className="primary" type="submit">שמירה</button>
       </form>
+      {backup}
     </section>
   </div>;
 }

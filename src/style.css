@@ -47,3 +47,5 @@
 .cloud-section label { margin: 8px 0; }
 .guest-note { margin: 0 0 14px; font-size: 12px; color: var(--muted); }
 .account-switch { margin-top: 12px; }
+.task-search { display: grid; gap: 5px; color: var(--muted); font-size: 12px; max-width: 250px; }
+.filters input[type=search], .task-search input { background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; color: var(--text); font: inherit; padding: 8px; min-width: 0; }

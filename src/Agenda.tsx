@@ -1,11 +1,13 @@
 import { CalendarEvent, kindLabels, occursOn } from './MonthCalendar';
 import { dateKey, fromDateKey, jewishEvents, shiftDate } from './jewishDay';
 import { useMemo, useState } from 'react';
+import { matchesSearch } from './itemSearch';
 import { hebrewDate } from './scheduleDate';
 
 export default function Agenda({ date, days, israel, events, openDay }: {
   date: string; days: number; israel: boolean; events: CalendarEvent[]; openDay: (date: string) => void;
 }) {
+  const [query, setQuery] = useState('');
   const [kind, setKind] = useState('all');
   const [highOnly, setHighOnly] = useState(false);
   const holidays = useMemo(() => jewishEvents(date, shiftDate(date, days - 1), israel), [date, days, israel]);
@@ -13,13 +15,14 @@ export default function Agenda({ date, days, israel, events, openDay }: {
     const key = shiftDate(date, i);
     return {
       key,
-      personal: events.filter(event => occursOn(event, key) && (kind === 'all' || event.kind === kind) && (!highOnly || event.priority === 'high'))
+      personal: events.filter(event => matchesSearch(query, event.title, event.notes) && occursOn(event, key) && (kind === 'all' || event.kind === kind) && (!highOnly || event.priority === 'high'))
         .sort((a, b) => (a.time ?? '').localeCompare(b.time ?? '') || a.title.localeCompare(b.title, 'he')),
-      jewish: kind === 'all' && !highOnly ? holidays.filter(event => dateKey(event.getDate().greg()) === key) : [],
+      jewish: kind === 'all' && !highOnly ? holidays.filter(event => dateKey(event.getDate().greg()) === key && matchesSearch(query, event.render('he'))) : [],
     };
-  }).filter(row => days <= 7 || row.personal.length || row.jewish.length);
+  }).filter(row => (days <= 7 && !query.trim()) || row.personal.length || row.jewish.length);
   return <section className="panel">
     <div className="form-row filters">
+      <label>חיפוש בטווח המוצג<input type="search" value={query} onChange={event => setQuery(event.target.value)} /></label>
       <label>סוג אירוע<select value={kind} onChange={event => setKind(event.target.value)}>
         <option value="all">כל הסוגים</option>
         {Object.entries(kindLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
