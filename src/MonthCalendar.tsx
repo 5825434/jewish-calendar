@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { CalendarDays, ChevronLeft, ChevronRight, Plus, Trash2, X, Star } from 'lucide-react';
-import { calendar as hebcal } from '@hebcal/core';
+import { calendar as hebcal, HDate, gematriya } from '@hebcal/core';
 import './month-calendar.css';
 
 type EventKind = 'personal' | 'birthday' | 'yahrzeit' | 'reminder';
@@ -34,15 +34,21 @@ function fromDateKey(value: string) {
   return new Date(y, m - 1, d, 12);
 }
 
-function hebrewDate(date: Date) {
-  return new Intl.DateTimeFormat('he-IL-u-ca-hebrew', {
-    day: 'numeric',
-    month: 'long',
-  }).format(date);
+export function hebrewDate(date: Date, year = false) {
+  const h = new HDate(date);
+  return gematriya(h.getDate()) + ' ב' + new Intl.DateTimeFormat('he-IL-u-ca-hebrew', {month:'long'}).format(date) + (year ? ' ' + gematriya(h.getFullYear()) : '');
 }
-
+function monthStart(date: Date) {
+  const d = new Date(date.getFullYear(), date.getMonth(), date.getDate(), 12);
+  d.setDate(d.getDate() - new HDate(d).getDate() + 1);
+  return d;
+}
 function monthLabel(date: Date) {
-  return new Intl.DateTimeFormat('he-IL', { month: 'long', year: 'numeric' }).format(date);
+  const h = new HDate(date);
+  return new Intl.DateTimeFormat('he-IL-u-ca-hebrew', {month:'long'}).format(date) + ' ' + gematriya(h.getFullYear());
+}
+function hebrewMonthDay(date: Date) {
+  return gematriya(new HDate(date).getDate());
 }
 
 function readEvents(): CalendarEvent[] {
@@ -56,7 +62,7 @@ function readEvents(): CalendarEvent[] {
 
 export default function MonthCalendar() {
   const today = new Date();
-  const [visibleMonth, setVisibleMonth] = useState(new Date(today.getFullYear(), today.getMonth(), 1, 12));
+  const [visibleMonth, setVisibleMonth] = useState(monthStart(today));
   const [selectedDate, setSelectedDate] = useState(dateKey(today));
   const [events, setEvents] = useState<CalendarEvent[]>(readEvents);
   const [showForm, setShowForm] = useState(false);
@@ -69,13 +75,13 @@ export default function MonthCalendar() {
   }, [events]);
 
   const cells = useMemo(() => {
-    const first = new Date(visibleMonth.getFullYear(), visibleMonth.getMonth(), 1, 12);
+    const first = visibleMonth;
     const offset = first.getDay();
-    const days = new Date(visibleMonth.getFullYear(), visibleMonth.getMonth() + 1, 0).getDate();
+    const days = new HDate(first).daysInMonth();
     const count = Math.ceil((offset + days) / 7) * 7;
     return Array.from({ length: count }, (_, index) => {
       const day = index - offset + 1;
-      return new Date(visibleMonth.getFullYear(), visibleMonth.getMonth(), day, 12);
+      return new Date(first.getFullYear(), first.getMonth(), first.getDate() + day - 1, 12);
     });
   }, [visibleMonth]);
 
@@ -84,7 +90,7 @@ export default function MonthCalendar() {
     .sort((a, b) => a.title.localeCompare(b.title, 'he'));
 
   const jewishEvents = useMemo<JewishDayEvent[]>(() => {
-    const generated = hebcal({ year: visibleMonth.getFullYear(), month: visibleMonth.getMonth() + 1, isHebrewYear: false, il: true, sedrot: true, omer: true });
+    const generated = hebcal({ year: new HDate(visibleMonth).getFullYear(), isHebrewYear: true, il: true, sedrot: true, omer: true });
     return generated.map((event, index) => {
       const gregorianDate = event.getDate().greg();
       return { id: 'jewish-' + index + '-' + dateKey(gregorianDate), title: event.render('he') || event.getDesc(), date: dateKey(gregorianDate), category: event.getDesc() };
@@ -95,11 +101,15 @@ export default function MonthCalendar() {
 
   const monthEvents = events.filter(event => {
     const date = fromDateKey(event.date);
-    return date.getFullYear() === visibleMonth.getFullYear() && date.getMonth() === visibleMonth.getMonth();
+    return dateKey(monthStart(date)) === dateKey(visibleMonth);
   });
 
   function changeMonth(amount: number) {
-    setVisibleMonth(current => new Date(current.getFullYear(), current.getMonth() + amount, 1, 12));
+    const next = new Date(visibleMonth);
+    next.setDate(next.getDate() + (amount > 0 ? new HDate(next).daysInMonth() : -1));
+    const first = monthStart(next);
+    setVisibleMonth(first);
+    setSelectedDate(dateKey(first));
   }
 
   function addEvent(event: React.FormEvent<HTMLFormElement>) {
@@ -131,7 +141,7 @@ export default function MonthCalendar() {
           <p>בחירת יום, תאריך עברי והאירועים האישיים שלך</p>
         </div>
         <div className="calendar-controls">
-          <button type="button" onClick={() => setVisibleMonth(new Date(today.getFullYear(), today.getMonth(), 1, 12))}>החודש הנוכחי</button>
+          <button type="button" onClick={() => setVisibleMonth(monthStart(today))}>החודש הנוכחי</button>
           <button type="button" className="calendar-arrow" onClick={() => changeMonth(1)} aria-label="חודש הבא"><ChevronRight /></button>
           <button type="button" className="calendar-arrow" onClick={() => changeMonth(-1)} aria-label="חודש קודם"><ChevronLeft /></button>
         </div>
@@ -145,7 +155,7 @@ export default function MonthCalendar() {
           <div className="month-grid">
             {cells.map((date, index) => {
               const key = dateKey(date);
-              const inMonth = date.getMonth() === visibleMonth.getMonth();
+              const inMonth = dateKey(monthStart(date)) === dateKey(visibleMonth);
               const dayEvents = events.filter(event => event.date === key);
               const jewishDayEvents = jewishEvents.filter(event => event.date === key);
               const active = key === selectedDate;
@@ -158,8 +168,8 @@ export default function MonthCalendar() {
                   onClick={() => setSelectedDate(key)}
                   aria-pressed={active}
                 >
-                  <span className="day-number">{date.getDate()}</span>
-                  <span className="hebrew-day">{hebrewDate(date)}</span>
+                  <span className="day-number">{hebrewMonthDay(date)}</span>
+                  <span className="hebrew-day">{date.getDate()}.{date.getMonth() + 1}</span>
                   <span className="day-dots">
                     {jewishDayEvents.length > 0 && <i className="event-dot jewish" title={jewishDayEvents.map(event => event.title).join(', ')} />}
                     {dayEvents.slice(0, 3).map(event => <i key={event.id} className={'event-dot ' + event.kind} />)}
@@ -180,8 +190,8 @@ export default function MonthCalendar() {
           <div className="selected-day-heading">
             <div>
               <small>היום שנבחר</small>
-              <h3>{new Intl.DateTimeFormat('he-IL', { weekday: 'long', day: 'numeric', month: 'long' }).format(fromDateKey(selectedDate))}</h3>
-              <p>{hebrewDate(fromDateKey(selectedDate))}</p>
+              <h3>{hebrewDate(fromDateKey(selectedDate), true)}</h3>
+              <p>{new Intl.DateTimeFormat('he-IL', { weekday: 'long', day: 'numeric', month: 'long' }).format(fromDateKey(selectedDate))}</p>
               {selectedJewishEvents.length > 0 && <div className="jewish-day-events">{selectedJewishEvents.map(event => <span key={event.id}><Star size={12} /> {event.title}</span>)}</div>}
             </div>
             <span className="selected-day-icon"><CalendarDays /></span>
