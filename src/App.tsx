@@ -1,51 +1,200 @@
 import { useEffect, useMemo, useState } from 'react';
-import MonthCalendar, { hebrewDate } from './MonthCalendar';
-import { CalendarDays, ChevronLeft, ChevronRight, Check, Plus, Sun, Moon, MapPin, Settings, Trash2, Clock3, Bell, Sunrise, Sunset } from 'lucide-react';
+import { Bell, CalendarDays, Check, ChevronLeft, ChevronRight, Clock3, MapPin, Moon, Pencil, Plus, Settings, Sun, Sunset, Trash2 } from 'lucide-react';
+import Agenda from './Agenda';
+import CalendarSettings, { Preferences } from './CalendarSettings';
+import MonthCalendar, { CalendarEvent, hebrewDate, occursOn, readEvents, STORAGE_KEY } from './MonthCalendar';
+import { clock, dailyTimes, fromDateKey, hebrewDayKey, jewishEvents, localDateKey, places, readStored, shiftDate, timeIds, timeLabels } from './jewishDay';
+import { useReminders } from './reminders';
 
-type Task = { id: string; title: string; done: boolean };
-const sampleTimes = [
-  ['עלות השחר','05:02',Sunrise], ['סוף זמן שמע · מג״א','08:31',Sun],
-  ['סוף זמן שמע · גר״א','09:07',Sun], ['חצות היום','11:42',Sun],
-  ['מנחה גדולה','12:13',Clock3], ['שקיעה','16:42',Sunset], ['צאת הכוכבים','17:08',Moon]
-] as const;
-const hebrew = (d: Date) => hebrewDate(d, true);
-const gregorian = (d: Date) => new Intl.DateTimeFormat('he-IL',{weekday:'long',day:'numeric',month:'long',year:'numeric'}).format(d);
+type Task = { id: string; title: string; done: boolean; date?: string };
+type Tab = 'day' | 'tasks' | 'calendar';
+type View = 'week' | 'month' | 'agenda';
+const tabLabels = { day: 'היום', calendar: 'לוח שנה', tasks: 'משימות' };
+const viewLabels = { week: 'שבוע', month: 'חודש', agenda: 'סדר יום' };
+const gregorian = new Intl.DateTimeFormat('he-IL', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+
+function initialPreferences(): Preferences {
+  const oldTheme = localStorage.getItem('jc.theme');
+  return readStored('jc.preferences', {
+    theme: oldTheme === 'light' || oldTheme === 'dark' ? oldTheme : 'system',
+    activePlace: places.find(place => place.name === localStorage.getItem('jc.city'))?.id ?? 'jerusalem',
+    savedPlaces: [], times: [...new Set(['shemaMGA', 'shemaGRA', 'noon', 'sunset', ...timeIds] as const)],
+    hidden: [], quiet: false, alerts: {}, alertMode: 'app',
+  });
+}
 
 export default function App() {
- const [date,setDate] = useState(new Date());
- const [dark,setDark] = useState(()=>localStorage.getItem('jc.theme')!=='light');
- const [city,setCity] = useState(()=>localStorage.getItem('jc.city')||'ירושלים');
- const [tasks,setTasks] = useState<Task[]>(()=>{try{return JSON.parse(localStorage.getItem('jc.tasks')||'[]')}catch{return []}});
- const [draft,setDraft] = useState('');
- const [tab,setTab] = useState<'day'|'tasks'|'calendar'>('day');
- const [settings,setSettings] = useState(false);
- const [allTimes,setAllTimes] = useState(false);
- const [now,setNow] = useState(new Date());
- useEffect(()=>{const t=setInterval(()=>setNow(new Date()),1000);return()=>clearInterval(t)},[]);
- useEffect(()=>localStorage.setItem('jc.tasks',JSON.stringify(tasks)),[tasks]);
- useEffect(()=>localStorage.setItem('jc.theme',dark?'dark':'light'),[dark]);
- useEffect(()=>localStorage.setItem('jc.city',city),[city]);
- const isToday = date.toDateString()===new Date().toDateString();
- const dateHeb = useMemo(()=>hebrew(date),[date]);
- const addTask=()=>{if(!draft.trim())return;setTasks(v=>[...v,{id:crypto.randomUUID(),title:draft.trim(),done:false}]);setDraft('')};
- const shift=(n:number)=>setDate(v=>{const d=new Date(v);d.setDate(d.getDate()+n);return d});
- return <div className={dark?'app dark':'app light'}>
-  <aside className="sidebar"><div className="brand"><span className="brandIcon"><CalendarDays/></span><div><b>לוח יהודי</b><small>הזמן שלך, בסדר שלך</small></div></div><p className="navLabel">תפריט ראשי</p>
-   <button className={tab==='day'?'nav active':'nav'} onClick={()=>setTab('day')}><Sun/> היום</button>
-   <button className={tab==='calendar'?'nav active':'nav'} onClick={()=>setTab('calendar')}><CalendarDays/> לוח שנה</button>
-   <button className={tab==='tasks'?'nav active':'nav'} onClick={()=>setTab('tasks')}><Check/> משימות ותזכורות <span className="count">{tasks.filter(t=>!t.done).length}</span></button>
-   <div className="sideBottom"><div className="location"><MapPin/><div><small>מיקום פעיל</small><b>{city}</b></div><button onClick={()=>setSettings(true)} aria-label="הגדרות"><Settings/></button></div><small>מצב אורח · נשמר במכשיר זה</small></div>
-  </aside>
-  <main><header><span>לוח יהודי　/　{tab==='day'?'היום':tab==='tasks'?'משימות':'לוח שנה'}</span><div><button className="iconBtn" onClick={()=>setDark(v=>!v)} aria-label="החלפת ערכת נושא">{dark?<Sun/>:<Moon/>}</button><button className="settingsBtn" onClick={()=>setSettings(true)}><Settings/> הגדרות</button></div></header>
-   <div className="content"><div className="welcome"><div><small>{isToday?'יום טוב ומבורך':'תצוגת יום'}</small><h1>{isToday?'היום שלך':dateHeb}</h1><p>{dateHeb} · {gregorian(date)}</p></div><div className="dateNav"><button onClick={()=>shift(1)} aria-label="יום הבא"><ChevronRight/></button><button onClick={()=>setDate(new Date())}>היום</button><button onClick={()=>shift(-1)} aria-label="יום קודם"><ChevronLeft/></button></div></div>
-   {tab==='day'&&<><section className="hero"><div className="heroTop"><span>● סדר היום</span><small>{dateHeb}</small></div><div className="heroMain"><div><small>השעה כעת</small><strong>{now.toLocaleTimeString('he-IL',{hour:'2-digit',minute:'2-digit'})}</strong><p>השקיעה היום · נתון הדגמה בלבד</p></div><div className="sunGraphic">☀</div></div><div className="heroFoot"><span>מיקום · {city}</span><span>זמני היום יוצגו לאחר חיבור מנוע הלכתי</span></div></section>
-   <div className="sectionHead"><div><h2>זמני היום</h2><small>נתוני המחשה בלבד — אינם לשימוש הלכתי</small></div><button onClick={()=>setAllTimes(v=>!v)}>{allTimes?'הצג פחות':'כל הזמנים'} ←</button></div>
-   <div className="times">{(allTimes?sampleTimes:sampleTimes.filter((_,i)=>[1,2,3,5].includes(i))).map(([label,time,Icon])=><div className="timeCard" key={label}><Icon/><div><small>{label}</small><b>{time}</b></div></div>)}</div>
-   <div className="panels"><section className="panel"><div className="panelHead"><div><h2>המשימות שלי</h2><small>{tasks.filter(t=>t.done).length} מתוך {tasks.length} הושלמו</small></div><button onClick={()=>setTab('tasks')}>לכל המשימות ←</button></div>{tasks.slice(0,4).map(t=><button className="task" key={t.id} onClick={()=>setTasks(v=>v.map(x=>x.id===t.id?{...x,done:!x.done}:x))}><span className={t.done?'check checked':'check'}>{t.done?'✓':''}</span><span>{t.title}</span></button>)}{!tasks.length&&<p className="muted">עדיין אין משימות. אפשר להוסיף משימה חדשה.</p>}</section><section className="panel reminder"><Bell/><h2>התזכורת הבאה</h2><p>תזכורות מערכת יתווספו בשלב הבא, לאחר חיבור מנגנון ההתראות.</p></section></div></>}
-   {tab==='tasks'&&<section className="panel taskPanel"><h2>משימות ותזכורות</h2><small>המשימות נשמרות בדפדפן הנוכחי בלבד</small><div className="addRow"><input value={draft} onChange={e=>setDraft(e.target.value)} onKeyDown={e=>e.key==='Enter'&&addTask()} placeholder="מה צריך לזכור?"/><button onClick={addTask}><Plus/> הוסף</button></div>{tasks.map(t=><div className="task fullTask" key={t.id}><button onClick={()=>setTasks(v=>v.map(x=>x.id===t.id?{...x,done:!x.done}:x))}><span className={t.done?'check checked':'check'}>{t.done?'✓':''}</span><span className={t.done?'strike':''}>{t.title}</span></button><button className="delete" onClick={()=>setTasks(v=>v.filter(x=>x.id!==t.id))} aria-label="מחיקה"><Trash2/></button></div>)}</section>}
-   {tab==='calendar'&&<MonthCalendar/>}
-   <footer>גרסת פיתוח 0.3 · נבנה בהדרגה, בדגש על דיוק ופשטות</footer></div>
-  </main>
-  {settings&&<div className="overlay" onClick={()=>setSettings(false)}><section className="modal" onClick={e=>e.stopPropagation()}><button className="close" onClick={()=>setSettings(false)}>×</button><h2>הגדרות</h2><label>עיר לחישוב זמני היום<input value={city} onChange={e=>setCity(e.target.value)} placeholder="לדוגמה: ירושלים"/></label><p>הזמנים כרגע להמחשה בלבד. בחירת שיטת חישוב, אזור זמן והתראות תתווסף עם מנוע הזמנים.</p><button className="primary" onClick={()=>setSettings(false)}>שמירה</button></section></div>}
- </div>;
+  const [selection, setSelection] = useState<string>();
+  const [preferences, setPreferences] = useState(initialPreferences);
+  const [systemDark, setSystemDark] = useState(() => matchMedia('(prefers-color-scheme: dark)').matches);
+  const [tasks, setTasks] = useState<Task[]>(() => readStored('jc.tasks', []));
+  const [events, setEvents] = useState<CalendarEvent[]>(readEvents);
+  const [draft, setDraft] = useState('');
+  const [taskDate, setTaskDate] = useState('');
+  const [editing, setEditing] = useState<string>();
+  const [tab, setTab] = useState<Tab>('day');
+  const [view, setView] = useState<View>('month');
+  const [settings, setSettings] = useState(false);
+  const [allTimes, setAllTimes] = useState(false);
+  const [now, setNow] = useState(new Date());
+  const [permissionNote, setPermissionNote] = useState('');
+
+  useEffect(() => {
+    const timer = setInterval(() => setNow(new Date()), 1000);
+    const media = matchMedia('(prefers-color-scheme: dark)');
+    const change = () => setSystemDark(media.matches);
+    media.addEventListener('change', change);
+    return () => { clearInterval(timer); media.removeEventListener('change', change); };
+  }, []);
+  useEffect(() => localStorage.setItem('jc.tasks', JSON.stringify(tasks)), [tasks]);
+  useEffect(() => localStorage.setItem(STORAGE_KEY, JSON.stringify(events)), [events]);
+  useEffect(() => localStorage.setItem('jc.preferences', JSON.stringify(preferences)), [preferences]);
+
+  const place = useMemo(() => [...places, ...preferences.savedPlaces].find(place => place.id === preferences.activePlace) ?? places[0], [preferences.activePlace, preferences.savedPlaces]);
+  const today = localDateKey(now, place.zone);
+  const date = selection ?? today;
+  const isToday = date === today;
+  const times = useMemo(() => dailyTimes(date, place), [date, place]);
+  const dayKey = isToday ? hebrewDayKey(today, now, times.sunset) : date;
+  const dateHeb = hebrewDate(fromDateKey(dayKey), true);
+  const dark = preferences.theme === 'system' ? systemDark : preferences.theme === 'dark';
+  const dayInfo = useMemo(() => jewishEvents(dayKey, dayKey, place.israel), [dayKey, place.israel]);
+  const parasha = useMemo(() => jewishEvents(dayKey, shiftDate(dayKey, 6), place.israel).find(event => event.hasFlag('PARSHA_HASHAVUA')), [dayKey, place.israel]);
+  const reminders = useReminders(now, today, place, events, preferences);
+  const dayTasks = tasks.filter(task => !task.date || task.date === date);
+  const agendaEvents = useMemo(() => [...events, ...tasks.flatMap<CalendarEvent>(task => task.date ? [{
+    id: task.id, title: task.title, date: task.date, kind: 'task', notes: task.done ? 'הושלמה' : '',
+  }] : [])], [events, tasks]);
+  const dayEvents = agendaEvents.filter(event => event.kind !== 'task' && occursOn(event, date));
+
+  function toggleTask(id: string) {
+    setTasks(previous => previous.map(task => task.id === id ? { ...task, done: !task.done } : task));
+  }
+
+  function clearTaskForm() {
+    setDraft('');
+    setTaskDate('');
+    setEditing(undefined);
+  }
+
+  function saveTask(event: React.FormEvent) {
+    event.preventDefault();
+    const title = draft.trim();
+    if (!title) return;
+    const date = taskDate || undefined;
+    if (editing) setTasks(previous => previous.map(task => task.id === editing ? { ...task, title, date } : task));
+    else setTasks(previous => [...previous, { id: crypto.randomUUID(), title, done: false, date }]);
+    clearTaskForm();
+  }
+
+  function savePreferences(value: Preferences) {
+    setPreferences(value);
+    setSettings(false);
+    setPermissionNote('');
+    if (value.alertMode !== 'system') return;
+    if (!('Notification' in window)) {
+      setPermissionNote('התראות מערכת אינן זמינות בדפדפן זה. התראות יופיעו ביישום.');
+      return;
+    }
+    void Notification.requestPermission().then(permission => {
+      if (permission !== 'granted') setPermissionNote('הרשאת התראות מערכת טרם ניתנה. התראות יופיעו ביישום.');
+    }).catch(() => setPermissionNote('הדפדפן לא העניק הרשאת התראות מערכת.'));
+  }
+
+  const step = tab === 'calendar' && view !== 'month' ? (view === 'week' ? 7 : 30) : 1;
+  const visibleTimes = preferences.times.filter(id => id !== 'candles' && id !== 'havdalah' || times[id]);
+  const previewTimes = allTimes ? visibleTimes : [...new Set([...visibleTimes.slice(0, 4), ...visibleTimes.filter(id => id === 'candles' || id === 'havdalah')])];
+  return <div className={dark ? 'app dark' : 'app light'}>
+    <aside className="sidebar">
+      <div className="brand"><span className="brandIcon"><CalendarDays /></span><div><b>לוח יהודי</b><small>הזמן שלך, בסדר שלך</small></div></div>
+      <nav aria-label="תפריט ראשי">
+        <button className={tab === 'day' ? 'nav active' : 'nav'} aria-current={tab === 'day' ? 'page' : undefined} onClick={() => setTab('day')}><Sun /> היום</button>
+        <button className={tab === 'calendar' ? 'nav active' : 'nav'} aria-current={tab === 'calendar' ? 'page' : undefined} onClick={() => setTab('calendar')}><CalendarDays /> לוח שנה</button>
+        <button className={tab === 'tasks' ? 'nav active' : 'nav'} aria-current={tab === 'tasks' ? 'page' : undefined} onClick={() => setTab('tasks')}><Check /> משימות <span className="count">{tasks.filter(task => !task.done).length}</span></button>
+      </nav>
+      <div className="sideBottom">
+        <div className="location"><MapPin /><div><small>מיקום פעיל</small><b>{place.name}</b></div><button onClick={() => setSettings(true)} aria-label="הגדרות מיקום"><Settings /></button></div>
+        <small>מצב אורח · נשמר במכשיר זה</small>
+      </div>
+    </aside>
+    <main>
+      <header><span>לוח יהודי　/　{tabLabels[tab]}</span><div>
+        <button className="iconBtn" onClick={() => setPreferences(value => ({ ...value, theme: dark ? 'light' : 'dark' }))} aria-label="החלפת ערכת נושא">{dark ? <Sun /> : <Moon />}</button>
+        <button className="settingsBtn" onClick={() => setSettings(true)} aria-label="הגדרות"><Settings /> הגדרות</button>
+      </div></header>
+      <div className="content">
+        {permissionNote && <p role="status" className="panel">{permissionNote}</p>}
+        {reminders.shown && <div className="panel alert-banner" role="alert">
+          <b>{reminders.shown.title}</b>
+          <button onClick={reminders.snooze}>דחייה ב־5 דקות</button><button onClick={reminders.close}>סגירה</button>
+        </div>}
+        <div className="welcome">
+          <div><h1>{tab === 'day' && isToday ? 'היום שלך' : tab === 'day' ? dateHeb : tabLabels[tab]}</h1>
+          {tab !== 'tasks' && <p>{dateHeb} · {gregorian.format(fromDateKey(date))}</p>}</div>
+          {tab !== 'tasks' && <div className="dateNav">
+            <button onClick={() => setSelection(shiftDate(date, -step))} aria-label="אחורה"><ChevronRight /></button>
+            <button onClick={() => setSelection(undefined)}>היום</button>
+            <button onClick={() => setSelection(shiftDate(date, step))} aria-label="קדימה"><ChevronLeft /></button>
+          </div>}
+        </div>
+        {tab === 'day' && <>
+          <section className="hero">
+            <div className="heroTop"><span>סדר היום</span><small>{dateHeb}</small></div>
+            <div className="heroMain"><div><small>השעה כעת</small><strong><bdi>{clock(now, place.zone)}</bdi></strong>
+              <p>השקיעה {isToday ? 'היום' : 'בתאריך שנבחר'} · <bdi>{clock(times.sunset, place.zone)}</bdi></p></div>
+              <div className="sunGraphic" aria-hidden="true">☀</div>
+            </div>
+            <div className="heroFoot"><span>{place.name} · <bdi>{place.zone}</bdi></span>{parasha && <span>פרשת השבוע · {parasha.render('he')}</span>}</div>
+          </section>
+          {!preferences.hidden.includes('times') && <>
+            <div className="sectionHead"><div><h2>זמני היום</h2><small>Hebcal · סוגי חישוב ומנהגים בהמשך העמוד</small></div>
+              {visibleTimes.length > 4 && <button onClick={() => setAllTimes(value => !value)}>{allTimes ? 'הצג פחות' : 'כל הזמנים'} ←</button>}</div>
+            <div className="times">{previewTimes.map(id => <div className="timeCard" key={id}>
+              {id === 'sunset' ? <Sunset /> : <Clock3 />}<div><small>{timeLabels[id]}</small><b><bdi>{clock(times[id], place.zone)}</bdi></b></div>
+            </div>)}</div>
+          </>}
+          <div className="panels">
+            {!preferences.hidden.includes('tasks') && <section className="panel">
+              <div className="panelHead"><div><h2>המשימות שלי</h2><small>{dayTasks.filter(task => task.done).length} מתוך {dayTasks.length} הושלמו</small></div><button onClick={() => setTab('tasks')}>לכל המשימות ←</button></div>
+              {dayTasks.slice(0, 4).map(task => <button className="task" key={task.id} onClick={() => toggleTask(task.id)} aria-pressed={task.done}><span aria-hidden="true" className={task.done ? 'check checked' : 'check'}>{task.done ? '✓' : ''}</span><span>{task.title}</span></button>)}
+              {!dayTasks.length && <p className="muted">אין משימות ליום הזה.</p>}
+            </section>}
+            {!preferences.hidden.includes('reminders') && <section className="panel reminder"><Bell /><h2>התזכורת הבאה</h2>
+              {reminders.next ? <p>{reminders.next.title} · {gregorian.format(fromDateKey(localDateKey(new Date(reminders.next.at), place.zone)))} · <bdi>{clock(new Date(reminders.next.at), place.zone)}</bdi></p> : <p>אין תזכורות מתוזמנות בשבוע הקרוב.</p>}
+            </section>}
+          </div>
+          {(dayEvents.length > 0 || dayInfo.length > 0) && <section className="panel day-events"><h2>אירועים ומועדים</h2>
+            {dayInfo.map((event, index) => <p key={index}>{event.render('he')}</p>)}
+            {dayEvents.map(event => <p key={event.id}>{event.time && <bdi>{event.time} · </bdi>}{event.title}</p>)}
+          </section>}
+          {!preferences.hidden.includes('times') && <details className="method-note"><summary>שיטות חישוב ומנהגים</summary>
+            <p>חישוב Hebcal בגובה פני הים. סוף זמן שמע ותפילה לפי הגר״א מוצגים לצד מג״א (72 דקות קבועות). צאת הכוכבים והבדלה מחושבים ב־8.5° מתחת לאופק. הדלקת נרות לפי המיקום והגדרתו. יש לאמת את הזמנים לפי הלוח והמנהג המקומיים.</p>
+          </details>}
+        </>}
+        {tab === 'tasks' && <section className="panel taskPanel">
+          <h2>המשימות שלי</h2><small>המשימות נשמרות בדפדפן הנוכחי</small>
+          <form className="addRow" onSubmit={saveTask}>
+            <input aria-label="שם המשימה" value={draft} maxLength={120} required onChange={event => setDraft(event.target.value)} placeholder="מה צריך לזכור?" />
+            <input aria-label="תאריך יעד" type="date" value={taskDate} onChange={event => setTaskDate(event.target.value)} />
+            <button type="submit"><Plus /> {editing ? 'שמירה' : 'הוספה'}</button>
+            {editing && <button type="button" onClick={clearTaskForm}>ביטול</button>}
+          </form>
+          {tasks.map(task => <div className="task fullTask" key={task.id}>
+            <button onClick={() => toggleTask(task.id)} aria-pressed={task.done}><span aria-hidden="true" className={task.done ? 'check checked' : 'check'}>{task.done ? '✓' : ''}</span><span className={task.done ? 'strike' : ''}>{task.title}</span></button>
+            {task.date && <small>{hebrewDate(fromDateKey(task.date))}</small>}
+            <button className="delete" onClick={() => { setEditing(task.id); setDraft(task.title); setTaskDate(task.date ?? ''); }} aria-label={`עריכת ${task.title}`}><Pencil size={16} /></button>
+            <button className="delete" onClick={() => { setTasks(previous => previous.filter(item => item.id !== task.id)); if (editing === task.id) clearTaskForm(); }} aria-label={`מחיקת ${task.title}`}><Trash2 size={16} /></button>
+          </div>)}
+        </section>}
+        {tab === 'calendar' && <>
+          <div className="calendar-controls view-controls" aria-label="תצוגת לוח שנה">
+            {(Object.keys(viewLabels) as View[]).map(id => <button key={id} aria-pressed={view === id} onClick={() => setView(id)}>{viewLabels[id]}</button>)}
+          </div>
+          {view === 'month' ? <MonthCalendar todayKey={today} date={date} setDate={setSelection} israel={place.israel} events={events} setEvents={setEvents} tasks={agendaEvents.filter(event => event.kind === 'task')} />
+            : <Agenda date={date} days={view === 'week' ? 7 : 30} israel={place.israel} events={agendaEvents} openDay={key => { setSelection(key); setView('month'); }} />}
+        </>}
+      </div>
+    </main>
+    {settings && <CalendarSettings preferences={preferences} save={savePreferences} close={() => setSettings(false)} />}
+  </div>;
 }
