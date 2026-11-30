@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Bell, CalendarDays, Check, ChevronLeft, ChevronRight, Clock3, MapPin, Moon, Pencil, Plus, Settings, Sun, Sunset, Trash2 } from 'lucide-react';
+import BackupControls from './BackupControls';
 import Agenda from './Agenda';
 import CalendarSettings, { Preferences } from './CalendarSettings';
 import MonthCalendar, { CalendarEvent, occursOn, readEvents, STORAGE_KEY } from './MonthCalendar';
@@ -7,6 +8,7 @@ import { clock, dailyTimes, fromDateKey, hebrewDayKey, jewishEvents, localDateKe
 import { useReminders } from './reminders';
 import { formHebrewDate, hebrewDate, Repeat, repeatLabels } from './scheduleDate';
 import { accountKey, installedApp } from './cloudConfig';
+import { matchesSearch } from './itemSearch';
 import TaskDetails, { TaskSettings, taskDefaults } from './TaskDetails';
 
 type Task = {
@@ -67,6 +69,7 @@ export default function App({ userId, accountButton, accountPanel, guestSnapshot
   const [systemDark, setSystemDark] = useState(() => matchMedia('(prefers-color-scheme: dark)').matches);
   const [tasks, setTasks] = useState<Task[]>(() => !userId && guestSnapshot?.current ? guestSnapshot.current.tasks : persistent ? readStored(accountKey('jc.tasks', userId), []) : []);
   const [events, setEvents] = useState<CalendarEvent[]>(() => !userId && guestSnapshot?.current ? guestSnapshot.current.events : persistent ? readEvents(accountKey(STORAGE_KEY, userId)) : []);
+  const [taskQuery, setTaskQuery] = useState('');
   const [draft, setDraft] = useState('');
   const [taskDate, setTaskDate] = useState('');
   const [taskHebrew, setTaskHebrew] = useState(false);
@@ -80,6 +83,7 @@ export default function App({ userId, accountButton, accountPanel, guestSnapshot
   const [allTimes, setAllTimes] = useState(false);
   const [now, setNow] = useState(new Date());
   const [permissionNote, setPermissionNote] = useState('');
+  const [backupNote, setBackupNote] = useState('');
 
   useEffect(() => {
     const timer = setInterval(() => setNow(new Date()), 1000);
@@ -190,11 +194,23 @@ export default function App({ userId, accountButton, accountPanel, guestSnapshot
     setEvents(snapshot.events);
   }
 
+  const mergeItems = <T extends { id: string },>(current: T[], incoming: T[]) => {
+    const items = new Map(current.map(item => [item.id, item]));
+    for (const item of incoming) if (!items.has(item.id)) items.set(item.id, item);
+    return [...items.values()];
+  };
+
   function importGuest(snapshot?: Snapshot) {
-    const merge = <T extends { id: string },>(current: T[], guest: T[]) =>
-      [...current, ...guest.filter(item => !current.some(existing => existing.id === item.id))];
-    setTasks(current => merge(merge(current, readStored<Task[]>('jc.tasks', [])), snapshot?.tasks ?? []));
-    setEvents(current => merge(merge(current, readEvents()), snapshot?.events ?? []));
+    setTasks(current => mergeItems(current, [...readStored<Task[]>('jc.tasks', []), ...snapshot?.tasks ?? []]));
+    setEvents(current => mergeItems(current, [...readEvents(), ...snapshot?.events ?? []]));
+  }
+
+  function importBackup(backup: Snapshot) {
+    setTasks(current => mergeItems(current, backup.tasks));
+    setEvents(current => mergeItems(current, backup.events));
+    setPreferences(backup.preferences);
+    setSettings(false);
+    setBackupNote("הגיבוי שוחזר.");
   }
 
   return <div className={dark ? 'app dark' : 'app light'}>
@@ -219,6 +235,7 @@ export default function App({ userId, accountButton, accountPanel, guestSnapshot
       <div className="content">
         {!persistent && <p className="guest-note">מצב אורח בדפדפן. הנתונים לא יישמרו לאחר טעינה מחדש או סגירת הדף.</p>}
         {permissionNote && <p role="status" className="panel">{permissionNote}</p>}
+        {backupNote && <p role="status" className="panel">{backupNote} <button className="date-link" onClick={() => setBackupNote("")}>סגירה</button></p>}
         {reminders.shown && <div className="panel alert-banner" role="alert">
           <b>{reminders.shown.title}</b>
           <button onClick={reminders.snooze}>דחייה ב־5 דקות</button><button onClick={reminders.close}>סגירה</button>
@@ -275,7 +292,9 @@ export default function App({ userId, accountButton, accountPanel, guestSnapshot
             <TaskDetails key={taskFormVersion} today={date} date={taskDate} setDate={setTaskDate} hebrew={taskHebrew} setHebrew={setTaskHebrew} value={taskSettings} onChange={setTaskSettings} />
             {taskError && <small role="alert">{taskError}</small>}
           </form>
-          {tasks.map(task => <div className="task fullTask" key={task.id}>
+          {tasks.length > 0 && <label className="task-search">חיפוש משימות<input type="search" value={taskQuery} onChange={event => setTaskQuery(event.target.value)} /></label>}
+          {taskQuery && !tasks.some(task => matchesSearch(taskQuery, task.title)) && <p className="muted">אין משימות שתואמות לחיפוש.</p>}
+          {tasks.filter(task => matchesSearch(taskQuery, task.title)).map(task => <div className="task fullTask" key={task.id}>
             <button onClick={() => toggleTask(task.id)} disabled={Boolean(isRecurring(task)) && !taskOnDate(task, date)} aria-pressed={taskDone(task, date)}><span aria-hidden="true" className={taskDone(task, date) ? 'check checked' : 'check'}>{taskDone(task, date) ? '✓' : ''}</span><span className={taskDone(task, date) ? 'strike' : ''}>{task.title}</span></button>
             {task.date && <button className="date-link task-due" onClick={() => setSelection(task.date)}>{hebrewDate(fromDateKey(task.date))}{isRecurring(task) && ' · ' + repeatLabels[task.repeat!]}</button>}
             <button className="delete" onClick={() => editTask(task)} aria-label={`עריכת ${task.title}`}><Pencil size={16} /></button>
@@ -292,6 +311,6 @@ export default function App({ userId, accountButton, accountPanel, guestSnapshot
       </div>
     </main>
     {accountPanel?.({ version: 1, preferences, tasks, events }, restore, importGuest, setEvents)}
-    {settings && <CalendarSettings preferences={preferences} save={savePreferences} close={() => setSettings(false)} />}
+    {settings && <CalendarSettings preferences={preferences} save={savePreferences} close={() => setSettings(false)} backup={<BackupControls snapshot={{ version: 1, tasks, events, preferences }} restore={importBackup} />} />}
   </div>;
 }

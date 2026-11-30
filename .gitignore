@@ -8,3 +8,5 @@ dist/
 *.tsbuildinfo
 dist-desktop/
 release/
+
+dist-android/

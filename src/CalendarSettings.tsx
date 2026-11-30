@@ -15,8 +15,8 @@ export type Preferences = {
   alertMode: 'app' | 'system';
 };
 
-export default function CalendarSettings({ preferences, save, close }: {
-  preferences: Preferences; save: (value: Preferences) => void; close: () => void;
+export default function CalendarSettings({ preferences, save, close, backup }: {
+  preferences: Preferences; save: (value: Preferences) => void; close: () => void; backup: React.ReactNode;
 }) {
   const [draft, setDraft] = useState(preferences);
   const [custom, setCustom] = useState(false);
@@ -127,6 +127,7 @@ export default function CalendarSettings({ preferences, save, close }: {
         </details>
         <button className="primary" type="submit">שמירה</button>
       </form>
+      {backup}
     </section>
   </div>;
 }

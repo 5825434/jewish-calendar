@@ -10,9 +10,12 @@
     "test": "node --test",
     "build:desktop": "tsc -b && vite build --base=./ --outDir dist-desktop",
     "desktop": "npm run build:desktop && electron desktop/main.cjs",
-    "package:windows": "npm run build:desktop && node desktop/package.mjs"
+    "package:windows": "npm run build:desktop && node desktop/package.mjs",
+    "build:android": "tsc -b && vite build --base=./ --outDir dist-android && cap sync android"
   },
   "dependencies": {
+    "@capacitor/android": "8.3.7",
+    "@capacitor/core": "8.3.7",
     "@hebcal/core": "^6.5.0",
     "@supabase/supabase-js": "2.120.0",
     "@vitejs/plugin-react": "latest",
@@ -21,9 +24,11 @@
     "react-dom": "latest",
     "temporal-polyfill": "1.0.9",
     "typescript": "latest",
-    "vite": "latest"
+    "vite": "latest",
+    "zod": "4.6.7"
   },
   "devDependencies": {
+    "@capacitor/cli": "8.3.7",
     "@electron/packager": "20.3.1",
     "@types/react": "latest",
     "@types/react-dom": "latest",
