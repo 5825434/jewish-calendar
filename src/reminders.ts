@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { accountKey } from './cloudClient';
+import { accountKey } from './cloudConfig';
 import { Temporal } from 'temporal-polyfill';
 import { CalendarEvent, occursOn } from './MonthCalendar';
 import { Preferences } from './CalendarSettings';

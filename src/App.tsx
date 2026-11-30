@@ -6,7 +6,7 @@ import MonthCalendar, { CalendarEvent, occursOn, readEvents, STORAGE_KEY } from 
 import { clock, dailyTimes, fromDateKey, hebrewDayKey, jewishEvents, localDateKey, places, readStored, shiftDate, timeIds, timeLabels } from './jewishDay';
 import { useReminders } from './reminders';
 import { formHebrewDate, hebrewDate, Repeat, repeatLabels } from './scheduleDate';
-import { accountKey } from './cloudClient';
+import { accountKey } from './cloudConfig';
 import TaskDetails, { TaskSettings, taskDefaults } from './TaskDetails';
 
 type Task = {

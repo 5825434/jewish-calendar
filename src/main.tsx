@@ -1,6 +1,13 @@
-import React from 'react';
+import React, { lazy, Suspense } from 'react';
 import { createRoot } from 'react-dom/client';
-import CloudAccount from './CloudAccount';
+import App from './App';
+import { cloudEnabled } from './cloudConfig';
 import './style.css';
 
-createRoot(document.getElementById('root')!).render(<React.StrictMode><CloudAccount /></React.StrictMode>);
+const CloudAccount = lazy(() => import('./CloudAccount'));
+
+createRoot(document.getElementById('root')!).render(
+  <React.StrictMode>
+    {cloudEnabled ? <Suspense fallback={<p role="status">טוען את הלוח…</p>}><CloudAccount /></Suspense> : <App />}
+  </React.StrictMode>,
+);
