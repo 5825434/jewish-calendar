@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import MonthCalendar from './MonthCalendar';
 import { CalendarDays, ChevronLeft, ChevronRight, Check, Plus, Sun, Moon, MapPin, Settings, Trash2, Clock3, Bell, Sunrise, Sunset } from 'lucide-react';
 
 type Task = { id: string; title: string; done: boolean };
@@ -42,7 +43,7 @@ export default function App() {
    <div className="times">{(allTimes?sampleTimes:sampleTimes.filter((_,i)=>[1,2,3,5].includes(i))).map(([label,time,Icon])=><div className="timeCard" key={label}><Icon/><div><small>{label}</small><b>{time}</b></div></div>)}</div>
    <div className="panels"><section className="panel"><div className="panelHead"><div><h2>המשימות שלי</h2><small>{tasks.filter(t=>t.done).length} מתוך {tasks.length} הושלמו</small></div><button onClick={()=>setTab('tasks')}>לכל המשימות ←</button></div>{tasks.slice(0,4).map(t=><button className="task" key={t.id} onClick={()=>setTasks(v=>v.map(x=>x.id===t.id?{...x,done:!x.done}:x))}><span className={t.done?'check checked':'check'}>{t.done?'✓':''}</span><span>{t.title}</span></button>)}{!tasks.length&&<p className="muted">עדיין אין משימות. אפשר להוסיף משימה חדשה.</p>}</section><section className="panel reminder"><Bell/><h2>התזכורת הבאה</h2><p>תזכורות מערכת יתווספו בשלב הבא, לאחר חיבור מנגנון ההתראות.</p></section></div></>}
    {tab==='tasks'&&<section className="panel taskPanel"><h2>משימות ותזכורות</h2><small>המשימות נשמרות בדפדפן הנוכחי בלבד</small><div className="addRow"><input value={draft} onChange={e=>setDraft(e.target.value)} onKeyDown={e=>e.key==='Enter'&&addTask()} placeholder="מה צריך לזכור?"/><button onClick={addTask}><Plus/> הוסף</button></div>{tasks.map(t=><div className="task fullTask" key={t.id}><button onClick={()=>setTasks(v=>v.map(x=>x.id===t.id?{...x,done:!x.done}:x))}><span className={t.done?'check checked':'check'}>{t.done?'✓':''}</span><span className={t.done?'strike':''}>{t.title}</span></button><button className="delete" onClick={()=>setTasks(v=>v.filter(x=>x.id!==t.id))} aria-label="מחיקה"><Trash2/></button></div>)}</section>}
-   {tab==='calendar'&&<section className="panel calendarPanel"><CalendarDays/><h2>לוח השנה היהודי</h2><p>בשלב הבא יתווספו פרשות, חגים, ראשי חודשים, ספירת העומר, ימי זיכרון ותצוגת חודש מלאה.</p><button onClick={()=>setTab('day')}>חזרה להיום</button></section>}
+   {tab==='calendar'&&<MonthCalendar/>}
    <footer>גרסת פיתוח 0.3 · נבנה בהדרגה, בדגש על דיוק ופשטות</footer></div>
   </main>
   {settings&&<div className="overlay" onClick={()=>setSettings(false)}><section className="modal" onClick={e=>e.stopPropagation()}><button className="close" onClick={()=>setSettings(false)}>×</button><h2>הגדרות</h2><label>עיר לחישוב זמני היום<input value={city} onChange={e=>setCity(e.target.value)} placeholder="לדוגמה: ירושלים"/></label><p>הזמנים כרגע להמחשה בלבד. בחירת שיטת חישוב, אזור זמן והתראות תתווסף עם מנוע הזמנים.</p><button className="primary" onClick={()=>setSettings(false)}>שמירה</button></section></div>}
