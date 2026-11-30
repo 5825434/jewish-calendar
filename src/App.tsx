@@ -6,6 +6,7 @@ import MonthCalendar, { CalendarEvent, occursOn, readEvents, STORAGE_KEY } from 
 import { clock, dailyTimes, fromDateKey, hebrewDayKey, jewishEvents, localDateKey, places, readStored, shiftDate, timeIds, timeLabels } from './jewishDay';
 import { useReminders } from './reminders';
 import { formHebrewDate, hebrewDate, Repeat, repeatLabels } from './scheduleDate';
+import { accountKey } from './cloudClient';
 import TaskDetails, { TaskSettings, taskDefaults } from './TaskDetails';
 
 type Task = {
@@ -39,22 +40,30 @@ const tabLabels = { day: 'היום', calendar: 'לוח שנה', tasks: 'משימ
 const viewLabels = { week: 'שבוע', month: 'חודש', agenda: 'סדר יום' };
 const gregorian = new Intl.DateTimeFormat('he-IL', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 
-function initialPreferences(): Preferences {
-  const oldTheme = localStorage.getItem('jc.theme');
-  return readStored('jc.preferences', {
+function initialPreferences(userId?: string): Preferences {
+  const oldTheme = userId ? null : localStorage.getItem('jc.theme');
+  return readStored(accountKey('jc.preferences', userId), {
     theme: oldTheme === 'light' || oldTheme === 'dark' ? oldTheme : 'system',
-    activePlace: places.find(place => place.name === localStorage.getItem('jc.city'))?.id ?? 'jerusalem',
+    activePlace: places.find(place => !userId && place.name === localStorage.getItem('jc.city'))?.id ?? 'jerusalem',
     savedPlaces: [], times: [...new Set(['shemaMGA', 'shemaGRA', 'noon', 'sunset', ...timeIds] as const)],
     hidden: [], quiet: false, alerts: {}, alertMode: 'app',
   });
 }
 
-export default function App() {
+export type Snapshot = { version: 1; preferences: Preferences; tasks: Task[]; events: CalendarEvent[] };
+type AppProps = {
+  userId?: string;
+  accountButton?: React.ReactNode;
+  accountPanel?: (snapshot: Snapshot, restore: (snapshot: Snapshot) => void, importGuest: () => void,
+    updateEvents: React.Dispatch<React.SetStateAction<CalendarEvent[]>>) => React.ReactNode;
+};
+
+export default function App({ userId, accountButton, accountPanel }: AppProps) {
   const [selection, setSelection] = useState<string>();
-  const [preferences, setPreferences] = useState(initialPreferences);
+  const [preferences, setPreferences] = useState(() => initialPreferences(userId));
   const [systemDark, setSystemDark] = useState(() => matchMedia('(prefers-color-scheme: dark)').matches);
-  const [tasks, setTasks] = useState<Task[]>(() => readStored('jc.tasks', []));
-  const [events, setEvents] = useState<CalendarEvent[]>(readEvents);
+  const [tasks, setTasks] = useState<Task[]>(() => readStored(accountKey('jc.tasks', userId), []));
+  const [events, setEvents] = useState<CalendarEvent[]>(() => readEvents(accountKey(STORAGE_KEY, userId)));
   const [draft, setDraft] = useState('');
   const [taskDate, setTaskDate] = useState('');
   const [taskHebrew, setTaskHebrew] = useState(false);
@@ -76,9 +85,9 @@ export default function App() {
     media.addEventListener('change', change);
     return () => { clearInterval(timer); media.removeEventListener('change', change); };
   }, []);
-  useEffect(() => localStorage.setItem('jc.tasks', JSON.stringify(tasks)), [tasks]);
-  useEffect(() => localStorage.setItem(STORAGE_KEY, JSON.stringify(events)), [events]);
-  useEffect(() => localStorage.setItem('jc.preferences', JSON.stringify(preferences)), [preferences]);
+  useEffect(() => localStorage.setItem(accountKey('jc.tasks', userId), JSON.stringify(tasks)), [tasks, userId]);
+  useEffect(() => localStorage.setItem(accountKey(STORAGE_KEY, userId), JSON.stringify(events)), [events, userId]);
+  useEffect(() => localStorage.setItem(accountKey('jc.preferences', userId), JSON.stringify(preferences)), [preferences, userId]);
 
   const place = useMemo(() => [...places, ...preferences.savedPlaces].find(place => place.id === preferences.activePlace) ?? places[0], [preferences.activePlace, preferences.savedPlaces]);
   const today = localDateKey(now, place.zone);
@@ -94,7 +103,7 @@ export default function App() {
     const entry = taskEntry(task);
     return entry ? [entry] : [];
   })], [events, tasks]);
-  const reminders = useReminders(now, today, place, agendaEvents, preferences);
+  const reminders = useReminders(now, today, place, agendaEvents, preferences, userId);
   const dayTasks = tasks.filter(task => taskOnDate(task, date));
   const dayEvents = agendaEvents.filter(event => event.kind !== 'task' && occursOn(event, date));
 
@@ -168,6 +177,19 @@ export default function App() {
   const step = tab === 'calendar' && view !== 'month' ? (view === 'week' ? 7 : 30) : 1;
   const visibleTimes = preferences.times.filter(id => id !== 'candles' && id !== 'havdalah' || times[id]);
   const previewTimes = allTimes ? visibleTimes : [...new Set([...visibleTimes.slice(0, 4), ...visibleTimes.filter(id => id === 'candles' || id === 'havdalah')])];
+  function restore(snapshot: Snapshot) {
+    setPreferences(snapshot.preferences);
+    setTasks(snapshot.tasks);
+    setEvents(snapshot.events);
+  }
+
+  function importGuest() {
+    const merge = <T extends { id: string },>(current: T[], guest: T[]) =>
+      [...current, ...guest.filter(item => !current.some(existing => existing.id === item.id))];
+    setTasks(current => merge(current, readStored<Task[]>('jc.tasks', [])));
+    setEvents(current => merge(current, readEvents()));
+  }
+
   return <div className={dark ? 'app dark' : 'app light'}>
     <aside className="sidebar">
       <div className="brand"><span className="brandIcon"><CalendarDays /></span><div><b>לוח יהודי</b><small>הזמן שלך, בסדר שלך</small></div></div>
@@ -178,11 +200,12 @@ export default function App() {
       </nav>
       <div className="sideBottom">
         <div className="location"><MapPin /><div><small>מיקום פעיל</small><b>{place.name}</b></div><button onClick={() => setSettings(true)} aria-label="הגדרות מיקום"><Settings /></button></div>
-        <small>מצב אורח · נשמר במכשיר זה</small>
+        <small>{userId ? 'חשבון אישי' : 'מצב אורח · נשמר במכשיר זה'}</small>
       </div>
     </aside>
     <main>
       <header><span>לוח יהודי　/　{tabLabels[tab]}</span><div>
+        {accountButton}
         <button className="iconBtn" onClick={() => setPreferences(value => ({ ...value, theme: dark ? 'light' : 'dark' }))} aria-label="החלפת ערכת נושא">{dark ? <Sun /> : <Moon />}</button>
         <button className="settingsBtn" onClick={() => setSettings(true)} aria-label="הגדרות"><Settings /> הגדרות</button>
       </div></header>
@@ -260,6 +283,7 @@ export default function App() {
         </>}
       </div>
     </main>
+    {accountPanel?.({ version: 1, preferences, tasks, events }, restore, importGuest, setEvents)}
     {settings && <CalendarSettings preferences={preferences} save={savePreferences} close={() => setSettings(false)} />}
   </div>;
 }

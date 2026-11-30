@@ -19,6 +19,8 @@ export type CalendarEvent = {
   sound?: boolean;
   repeat?: Repeat;
   completedDates?: string[];
+  googleCalendar?: string;
+  googleId?: string;
 };
 
 export const STORAGE_KEY = 'jc.events.v1';
@@ -46,8 +48,8 @@ function hebrewMonthDay(date: Date) {
   return gematriya(new HDate(date).getDate());
 }
 
-export function readEvents(): CalendarEvent[] {
-  const value = readStored<CalendarEvent[]>(STORAGE_KEY, []);
+export function readEvents(key = STORAGE_KEY): CalendarEvent[] {
+  const value = readStored<CalendarEvent[]>(key, []);
   return Array.isArray(value) ? value : [];
 }
 
@@ -161,6 +163,7 @@ export default function MonthCalendar({ todayKey, date, setDate, israel, events,
     }
     if (!title.trim()) return;
     const updated: CalendarEvent = {
+      ...events.find(item => item.id === editingId),
       id: editingId ?? crypto.randomUUID(),
       title: title.trim(),
       date: originalDate,

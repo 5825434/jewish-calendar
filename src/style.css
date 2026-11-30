@@ -42,3 +42,6 @@
 .task-details label { display: grid; gap: 4px; }
 .fullTask .task-due { font-size: 11px; text-align: right; }
 .fullTask button:disabled { opacity: .55; }
+.cloud-section { border-top: 1px solid var(--line); margin: 16px 0; }
+.cloud-section h3 { font-size: 15px; }
+.cloud-section label { margin: 8px 0; }
