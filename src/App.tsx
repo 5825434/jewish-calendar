@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import MonthCalendar from './MonthCalendar';
+import MonthCalendar, { hebrewDate } from './MonthCalendar';
 import { CalendarDays, ChevronLeft, ChevronRight, Check, Plus, Sun, Moon, MapPin, Settings, Trash2, Clock3, Bell, Sunrise, Sunset } from 'lucide-react';
 
 type Task = { id: string; title: string; done: boolean };
@@ -8,7 +8,7 @@ const sampleTimes = [
   ['סוף זמן שמע · גר״א','09:07',Sun], ['חצות היום','11:42',Sun],
   ['מנחה גדולה','12:13',Clock3], ['שקיעה','16:42',Sunset], ['צאת הכוכבים','17:08',Moon]
 ] as const;
-const hebrew = (d: Date) => new Intl.DateTimeFormat('he-IL-u-ca-hebrew',{day:'numeric',month:'long',year:'numeric'}).format(d);
+const hebrew = (d: Date) => hebrewDate(d, true);
 const gregorian = (d: Date) => new Intl.DateTimeFormat('he-IL',{weekday:'long',day:'numeric',month:'long',year:'numeric'}).format(d);
 
 export default function App() {
@@ -37,7 +37,7 @@ export default function App() {
    <div className="sideBottom"><div className="location"><MapPin/><div><small>מיקום פעיל</small><b>{city}</b></div><button onClick={()=>setSettings(true)} aria-label="הגדרות"><Settings/></button></div><small>מצב אורח · נשמר במכשיר זה</small></div>
   </aside>
   <main><header><span>לוח יהודי　/　{tab==='day'?'היום':tab==='tasks'?'משימות':'לוח שנה'}</span><div><button className="iconBtn" onClick={()=>setDark(v=>!v)} aria-label="החלפת ערכת נושא">{dark?<Sun/>:<Moon/>}</button><button className="settingsBtn" onClick={()=>setSettings(true)}><Settings/> הגדרות</button></div></header>
-   <div className="content"><div className="welcome"><div><small>{isToday?'יום טוב ומבורך':'תצוגת יום'}</small><h1>{isToday?'היום שלך':gregorian(date)}</h1><p>{dateHeb} · {gregorian(date)}</p></div><div className="dateNav"><button onClick={()=>shift(1)} aria-label="יום הבא"><ChevronRight/></button><button onClick={()=>setDate(new Date())}>היום</button><button onClick={()=>shift(-1)} aria-label="יום קודם"><ChevronLeft/></button></div></div>
+   <div className="content"><div className="welcome"><div><small>{isToday?'יום טוב ומבורך':'תצוגת יום'}</small><h1>{isToday?'היום שלך':dateHeb}</h1><p>{dateHeb} · {gregorian(date)}</p></div><div className="dateNav"><button onClick={()=>shift(1)} aria-label="יום הבא"><ChevronRight/></button><button onClick={()=>setDate(new Date())}>היום</button><button onClick={()=>shift(-1)} aria-label="יום קודם"><ChevronLeft/></button></div></div>
    {tab==='day'&&<><section className="hero"><div className="heroTop"><span>● סדר היום</span><small>{dateHeb}</small></div><div className="heroMain"><div><small>השעה כעת</small><strong>{now.toLocaleTimeString('he-IL',{hour:'2-digit',minute:'2-digit'})}</strong><p>השקיעה היום · נתון הדגמה בלבד</p></div><div className="sunGraphic">☀</div></div><div className="heroFoot"><span>מיקום · {city}</span><span>זמני היום יוצגו לאחר חיבור מנוע הלכתי</span></div></section>
    <div className="sectionHead"><div><h2>זמני היום</h2><small>נתוני המחשה בלבד — אינם לשימוש הלכתי</small></div><button onClick={()=>setAllTimes(v=>!v)}>{allTimes?'הצג פחות':'כל הזמנים'} ←</button></div>
    <div className="times">{(allTimes?sampleTimes:sampleTimes.filter((_,i)=>[1,2,3,5].includes(i))).map(([label,time,Icon])=><div className="timeCard" key={label}><Icon/><div><small>{label}</small><b>{time}</b></div></div>)}</div>
