@@ -49,3 +49,8 @@
 .account-switch { margin-top: 12px; }
 .task-search { display: grid; gap: 5px; color: var(--muted); font-size: 12px; max-width: 250px; }
 .filters input[type=search], .task-search input { background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; color: var(--text); font: inherit; padding: 8px; min-width: 0; }
+.alarm-panel .form-row label { display: grid; gap: 5px; }
+.alarm-panel input[type=number] { max-width: 110px; padding: 8px; background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; }
+.alarm-panel p, .alarm-panel li { font-size: 14px; }
+.alarm-panel .date-link { display: inline; margin-inline-start: 8px; }
+.alarm-panel li { margin-block: 8px; }

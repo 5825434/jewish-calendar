@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Bell, CalendarDays, Check, ChevronLeft, ChevronRight, Clock3, MapPin, Moon, Pencil, Plus, Settings, Sun, Sunset, Trash2 } from 'lucide-react';
 import BackupControls from './BackupControls';
+import AlarmPanel from './AlarmPanel';
 import Agenda from './Agenda';
 import CalendarSettings, { Preferences } from './CalendarSettings';
 import MonthCalendar, { CalendarEvent, occursOn, readEvents, STORAGE_KEY } from './MonthCalendar';
@@ -36,9 +37,9 @@ function taskOnDate(task: Task, day: string) {
   return !entry || occursOn(entry, day);
 }
 
-type Tab = 'day' | 'tasks' | 'calendar';
+type Tab = 'day' | 'tasks' | 'calendar' | 'alarm';
 type View = 'week' | 'month' | 'agenda';
-const tabLabels = { day: 'היום', calendar: 'לוח שנה', tasks: 'משימות' };
+const tabLabels = { day: 'היום', calendar: 'לוח שנה', tasks: 'משימות', alarm: 'שעון מעורר' };
 const viewLabels = { week: 'שבוע', month: 'חודש', agenda: 'סדר יום' };
 const gregorian = new Intl.DateTimeFormat('he-IL', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 
@@ -175,7 +176,11 @@ export default function App({ userId, accountButton, accountPanel, guestSnapshot
     setPreferences(value);
     setSettings(false);
     setPermissionNote('');
-    if (value.alertMode !== 'system') return;
+    requestNotifications(value);
+  }
+
+  function requestNotifications(value: Preferences) {
+    if (value.alertMode !== 'system' || window.desktopAlarm) return;
     if (!('Notification' in window)) {
       setPermissionNote('התראות מערכת אינן זמינות בדפדפן זה. התראות יופיעו ביישום.');
       return;
@@ -219,6 +224,7 @@ export default function App({ userId, accountButton, accountPanel, guestSnapshot
       <nav aria-label="תפריט ראשי">
         <button className={tab === 'day' ? 'nav active' : 'nav'} aria-current={tab === 'day' ? 'page' : undefined} onClick={() => setTab('day')}><Sun /> היום</button>
         <button className={tab === 'calendar' ? 'nav active' : 'nav'} aria-current={tab === 'calendar' ? 'page' : undefined} onClick={() => setTab('calendar')}><CalendarDays /> לוח שנה</button>
+        <button className={tab === 'alarm' ? 'nav active' : 'nav'} aria-current={tab === 'alarm' ? 'page' : undefined} onClick={() => setTab('alarm')}><Bell /> שעון מעורר</button>
         <button className={tab === 'tasks' ? 'nav active' : 'nav'} aria-current={tab === 'tasks' ? 'page' : undefined} onClick={() => setTab('tasks')}><Check /> משימות <span className="count">{dayTasks.filter(task => !taskDone(task, date)).length}</span></button>
       </nav>
       <div className="sideBottom">
@@ -283,6 +289,8 @@ export default function App({ userId, accountButton, accountPanel, guestSnapshot
             <p>חישוב Hebcal. גובה החישוב למיקום הפעיל {place.elevation ?? 0} מטרים. סוף זמן שמע ותפילה לפי הגר״א מוצגים לצד מג״א (72 דקות קבועות). צאת הכוכבים מחושב ב־8.5° מתחת לאופק. {place.havdalahMinutes === undefined ? 'הבדלה מחושבת לפי אותו ערך.' : `הבדלה מחושבת ${place.havdalahMinutes} דקות אחרי השקיעה.`} הדלקת נרות לפי המיקום והגדרתו. יש לאמת את הזמנים לפי הלוח והמנהג המקומיים.</p>
           </details>}
         </>}
+        {tab === 'alarm' && <AlarmPanel preferences={preferences} place={place} next={reminders.next} openSettings={() => setSettings(true)}
+          save={value => { setPreferences(value); if (value.alertMode !== preferences.alertMode) requestNotifications(value); }} />}
         {tab === 'tasks' && <section className="panel taskPanel">
           <h2>המשימות שלי</h2><small>{persistent ? 'המשימות נשמרות במכשיר הנוכחי' : 'המשימות זמינות עד סגירת הדף או טעינתו מחדש'}</small>
           <form className="addRow" onSubmit={saveTask}>
