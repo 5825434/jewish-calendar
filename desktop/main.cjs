@@ -1,5 +1,6 @@
 const { app, BrowserWindow, Menu, Notification, Tray, ipcMain, shell, nativeImage, net, protocol, session } = require('electron');
 const path = require('node:path');
+const { checkUpdate, downloadUpdate, openInstaller } = require('./update.cjs');
 const { pathToFileURL } = require('node:url');
 
 const dist = path.join(__dirname, '..', 'dist-desktop');
@@ -92,6 +93,30 @@ if (!app.requestSingleInstanceLock()) {
       if (!fromApp(event) || process.platform !== 'win32') return null;
       if (typeof enabled === 'boolean') app.setLoginItemSettings({ ...startup, openAtLogin: enabled });
       return app.getLoginItemSettings(startup).openAtLogin;
+    });
+
+    let update;
+    let updating = false;
+    const supported = process.platform === 'win32' && process.arch === 'x64' && app.isPackaged;
+    const fetcher = (url, options) => net.fetch(url, options);
+    ipcMain.handle('update:check', async event => {
+      if (!fromApp(event) || !supported || updating) return null;
+      const installed = app.getVersion();
+      update = undefined;
+      update = await checkUpdate(fetcher, installed);
+      return { installed, available: update?.version ?? null };
+    });
+    ipcMain.handle('update:install', async (event, version) => {
+      if (!fromApp(event) || !supported || updating || !update || version !== update.version) return false;
+      updating = true;
+      try {
+        const installer = await downloadUpdate(fetcher, update, path.join(app.getPath('userData'), 'updates'));
+        await openInstaller(installer);
+        app.quit();
+        return true;
+      } finally {
+        updating = false;
+      }
     });
 
     tray = new Tray(nativeImage.createFromPath(icon));

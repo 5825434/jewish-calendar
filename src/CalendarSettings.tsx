@@ -1,3 +1,4 @@
+import UpdateControls from './UpdateControls';
 import { useState } from 'react';
 import { Place, places, TimeId, timeIds, timeLabels } from './jewishDay';
 
@@ -136,6 +137,7 @@ export default function CalendarSettings({ preferences, save, close, backup }: {
         <button className="primary" type="submit">שמירה</button>
       </form>
       {backup}
+      <UpdateControls />
     </section>
   </div>;
 }

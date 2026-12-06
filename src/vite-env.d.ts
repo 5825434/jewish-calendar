@@ -6,3 +6,11 @@ interface Window {
     startup: (enabled?: boolean) => Promise<boolean | null>;
   };
 }
+
+interface Window {
+  desktopUpdate?: {
+    supported: boolean;
+    check: () => Promise<{ installed: string; available: string | null } | null>;
+    install: (version: string) => Promise<boolean>;
+  };
+}

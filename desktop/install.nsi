@@ -15,6 +15,7 @@ ShowInstDetails show
 !insertmacro MUI_LANGUAGE "Hebrew"
 
 Function CheckInstalledProgram
+  StrCpy $1 0
   check:
     IfFileExists "$INSTDIR\Jewish Calendar.exe" 0 ready
     ClearErrors
@@ -23,6 +24,11 @@ Function CheckInstalledProgram
     FileClose $0
     Goto ready
   blocked:
+    IntCmp $1 12 prompt 0 prompt
+    IntOp $1 $1 + 1
+    Sleep 250
+    Goto check
+  prompt:
     IfSilent cancelled
     MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "אין אפשרות לעדכן את לוח יהודי כרגע. אם הלוח פתוח, לחץ לחיצה ימנית על הסמל שלו ליד שעון Windows ובחר יציאה. לאחר מכן לחץ נסה שנית." IDRETRY check
   cancelled:
