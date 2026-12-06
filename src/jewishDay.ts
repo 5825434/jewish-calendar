@@ -59,11 +59,38 @@ export const timeLabels = {
 export type TimeId = keyof typeof timeLabels;
 export const timeIds = Object.keys(timeLabels) as TimeId[];
 
+export const mgaMethods = {
+  fixed72: '72 דקות קבועות',
+  seasonal72: '72 דקות זמניות',
+  seasonal90: '90 דקות זמניות',
+  degrees16: '16.1 מעלות',
+  degrees19: '19.8 מעלות',
+} as const;
+export type MgaMethod = keyof typeof mgaMethods;
+export const defaultMgaMethod: MgaMethod = 'fixed72';
+
+function mgaTimes(times: Zmanim, method: MgaMethod) {
+  switch (method) {
+    case 'degrees16': return [times.sofZmanShmaMGA16Point1(), times.sofZmanTfillaMGA16Point1()];
+    case 'degrees19': return [times.sofZmanShmaMGA19Point8(), times.sofZmanTfillaMGA19Point8()];
+    case 'seasonal72':
+    case 'seasonal90': {
+      const sunrise = +times.seaLevelSunrise();
+      const dayLength = +times.seaLevelSunset() - sunrise;
+      const margin = dayLength * (method === 'seasonal72' ? 72 : 90) / 720;
+      const dawn = sunrise - margin;
+      const hour = (dayLength + 2 * margin) / 12;
+      return [new Date(dawn + 3 * hour), new Date(dawn + 4 * hour)];
+    }
+    default: return [times.sofZmanShmaMGA(), times.sofZmanTfillaMGA()];
+  }
+}
+
 function hebcalLocation(place: Place) {
   return new Location(place.latitude, place.longitude, place.israel, place.zone, place.name, undefined, undefined, place.elevation);
 }
 
-export function dailyTimes(key: string, place: Place): Partial<Record<TimeId, Date>> {
+export function dailyTimes(key: string, place: Place, method = defaultMgaMethod): Partial<Record<TimeId, Date>> {
   const date = new HDate(fromDateKey(key));
   const location = hebcalLocation(place);
   const useElevation = Boolean(place.elevation);
@@ -73,10 +100,11 @@ export function dailyTimes(key: string, place: Place): Partial<Record<TimeId, Da
     candleLightingMins: place.candleMinutes, useElevation,
     ...(place.havdalahMinutes === undefined ? { havdalahDeg: 8.5 } : { havdalahMins: place.havdalahMinutes }),
   });
+  const [shemaMGA, prayerMGA] = mgaTimes(times, method);
   return {
     dawn: times.alotHaShachar(), recognition: times.misheyakir(),
-    shemaMGA: times.sofZmanShmaMGA(), shemaGRA: times.sofZmanShma(),
-    prayerMGA: times.sofZmanTfillaMGA(), prayerGRA: times.sofZmanTfilla(),
+    shemaMGA, shemaGRA: times.sofZmanShma(),
+    prayerMGA, prayerGRA: times.sofZmanTfilla(),
     noon: times.chatzot(), earlyMincha: times.minchaGedola(), lateMincha: times.minchaKetana(),
     plag: times.plagHaMincha(), sunset: times.sunset(), night: times.tzeit(8.5),
     midnight: times.chatzotNight(),

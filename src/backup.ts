@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { Snapshot } from './App';
-import { timeIds } from './jewishDay.ts';
+import { mgaMethods, timeIds } from './jewishDay.ts';
 
 const id = z.string().min(1).max(3000);
 const date = z.iso.date();
@@ -39,6 +39,7 @@ const backup = z.object({
       elevation: z.number().int().min(0).max(9000).optional(), havdalahMinutes: z.number().int().min(1).max(180).optional(),
     })),
     times: z.array(zman), hidden: z.array(z.enum(['times', 'tasks', 'reminders'])),
+    mgaMethod: z.enum(Object.keys(mgaMethods) as (keyof typeof mgaMethods)[]).optional(),
     quiet: z.boolean(), quietFrom: time.or(z.literal('')).optional(), quietUntil: time.or(z.literal('')).optional(),
     timeSounds: z.partialRecord(zman, z.boolean()).optional(),
     alerts: z.partialRecord(zman, lead), alertMode: z.enum(['app', 'system']),

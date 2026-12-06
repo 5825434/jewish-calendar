@@ -60,3 +60,22 @@ test('supports a custom elevation and fixed havdalah offset', () => {
   assert.ok(Math.abs((custom.havdalah - custom.sunset) / 60_000 - 72) < 1);
   assert.equal(+custom.night, +baseline.night);
 });
+
+test('switches both MGA deadlines using the same day definition without changing GRA or sunset', () => {
+  const date = '2026-12-07';
+  const fixed = dailyTimes(date, jerusalem);
+  const seasonal72 = dailyTimes(date, jerusalem, 'seasonal72');
+  const seasonal90 = dailyTimes(date, jerusalem, 'seasonal90');
+  const angle16 = dailyTimes(date, jerusalem, 'degrees16');
+  const angle19 = dailyTimes(date, jerusalem, 'degrees19');
+  for (const time of ['shemaMGA', 'prayerMGA']) {
+    assert.ok(seasonal72[time] > fixed[time]); // A winter day is shorter than 12 hours.
+    assert.ok(seasonal90[time] < seasonal72[time]);
+    assert.ok(angle19[time] < angle16[time]);
+  }
+  for (const times of [seasonal72, seasonal90, angle16, angle19]) {
+    assert.equal(+times.shemaGRA, +fixed.shemaGRA);
+    assert.equal(+times.prayerGRA, +fixed.prayerGRA);
+    assert.equal(+times.sunset, +fixed.sunset);
+  }
+});
