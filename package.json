@@ -1,7 +1,7 @@
 {
   "name": "jewish-calendar",
   "private": true,
-  "version": "0.4.0",
+  "version": "0.4.1",
   "type": "module",
   "scripts": {
     "dev": "vite --host 0.0.0.0",
@@ -11,7 +11,8 @@
     "build:desktop": "tsc -b && vite build --base=./ --outDir dist-desktop",
     "desktop": "npm run build:desktop && electron desktop/main.cjs",
     "package:windows": "npm run build:desktop && node desktop/package.mjs",
-    "build:android": "tsc -b && vite build --base=./ --outDir dist-android && cap sync android"
+    "build:android": "tsc -b && vite build --base=./ --outDir dist-android && cap sync android",
+    "installer:windows": "npm run package:windows && makensis desktop/install.nsi"
   },
   "dependencies": {
     "@capacitor/android": "8.3.7",

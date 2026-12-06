@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Menu, Tray, nativeImage, net, protocol, session } = require('electron');
+const { app, BrowserWindow, Menu, Notification, Tray, ipcMain, shell, nativeImage, net, protocol, session } = require('electron');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 
@@ -7,6 +7,8 @@ const icon = path.join(__dirname, 'tray.png');
 let window;
 let tray;
 let quitting = false;
+const startup = { name: 'JewishCalendar', args: ['--hidden'] };
+const notifications = new Set();
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'calendar', privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
 
@@ -17,7 +19,7 @@ function showWindow(hidden = false) {
       height: 800,
       show: false,
       icon,
-      webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false },
+      webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false },
     });
     window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     window.webContents.on('will-navigate', event => event.preventDefault());
@@ -44,7 +46,7 @@ if (!app.requestSingleInstanceLock()) {
   app.on('before-quit', () => { quitting = true; });
   app.on('window-all-closed', () => app.quit());
   app.whenReady().then(() => {
-    if (process.platform === 'win32') app.setAppUserModelId(process.execPath);
+    if (process.platform === 'win32') app.setAppUserModelId('org.jewishcalendar.app');
     protocol.handle('calendar', request => {
       const url = new URL(request.url);
       if (url.hostname !== 'local') return new Response(null, { status: 404 });
@@ -59,6 +61,39 @@ if (!app.requestSingleInstanceLock()) {
     session.defaultSession.setPermissionRequestHandler((contents, permission, reply) => reply(allowed(contents, permission)));
     session.defaultSession.setPermissionCheckHandler((contents, permission) => allowed(contents, permission));
 
+    function fromApp(event) {
+      return window && event.sender === window.webContents && event.senderFrame === window.webContents.mainFrame
+        && event.senderFrame.url === 'calendar://local/index.html';
+    }
+    ipcMain.handle('alarm:notify', (event, title, sound) => {
+      if (!fromApp(event) || typeof title !== 'string' || typeof sound !== 'boolean') return false;
+      if (sound) {
+        shell.beep();
+        if (!window.isVisible()) window.showInactive();
+      }
+      if (!Notification.isSupported()) {
+        if (!window.isVisible()) window.showInactive();
+        return false;
+      }
+      const toast = new Notification({ title: 'שעון מעורר יהודי', body: title.slice(0, 250), silent: true, icon });
+      notifications.add(toast);
+      const forget = () => {
+        clearTimeout(timeout);
+        notifications.delete(toast);
+      };
+      const timeout = setTimeout(forget, 5 * 60_000);
+      toast.once('close', forget);
+      toast.once('failed', () => { forget(); if (window && !window.isVisible()) window.showInactive(); });
+      toast.once('click', showWindow);
+      toast.show();
+      return true;
+    });
+    ipcMain.handle('alarm:startup', (event, enabled) => {
+      if (!fromApp(event) || process.platform !== 'win32') return null;
+      if (typeof enabled === 'boolean') app.setLoginItemSettings({ ...startup, openAtLogin: enabled });
+      return app.getLoginItemSettings(startup).openAtLogin;
+    });
+
     tray = new Tray(nativeImage.createFromPath(icon));
     tray.setToolTip('לוח יהודי');
     tray.on('double-click', () => showWindow());
@@ -67,12 +102,16 @@ if (!app.requestSingleInstanceLock()) {
       menu.push({
         label: 'הפעלה עם Windows',
         type: 'checkbox',
-        checked: app.getLoginItemSettings({ args: ['--hidden'] }).openAtLogin,
-        click: item => app.setLoginItemSettings({ openAtLogin: item.checked, args: ['--hidden'] }),
+        checked: app.getLoginItemSettings(startup).openAtLogin,
+        click: item => app.setLoginItemSettings({ ...startup, openAtLogin: item.checked }),
       });
     }
     menu.push({ type: 'separator' }, { label: 'יציאה', click: () => app.quit() });
-    tray.setContextMenu(Menu.buildFromTemplate(menu));
+    const contextMenu = Menu.buildFromTemplate(menu);
+    if (process.platform === 'win32') {
+      contextMenu.on('menu-will-show', () => { contextMenu.items[1].checked = app.getLoginItemSettings(startup).openAtLogin; });
+    }
+    tray.setContextMenu(contextMenu);
     showWindow(process.argv.includes('--hidden'));
   });
 }

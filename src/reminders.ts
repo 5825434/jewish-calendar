@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { accountKey } from './cloudConfig';
 import { Temporal } from 'temporal-polyfill';
 import { CalendarEvent, occursOn } from './MonthCalendar';
@@ -15,6 +15,7 @@ function eventTime(day: string, time: string, zone: string) {
 export function useReminders(now: Date, today: string, place: Place, events: CalendarEvent[], preferences: Preferences, persistent: boolean, userId?: string) {
   const [dismissed, setDismissed] = useState<Record<string, number>>(() => persistent ? readStored(accountKey('jc.alerts.dismissed', userId), {}) : {});
   const [snoozed, setSnoozed] = useState<Reminder[]>(() => persistent ? readStored(accountKey('jc.alerts.snoozed', userId), []) : []);
+  const delivered = useRef(new Set<string>());
   const [queue, setQueue] = useState<Reminder[]>([]);
   const shown = queue[0];
   const candidates = useMemo(() => {
@@ -50,9 +51,10 @@ export function useReminders(now: Date, today: string, place: Place, events: Cal
   }, [dismissed, snoozed, userId, persistent]);
 
   useEffect(() => {
-    const due = candidates.filter(reminder => !dismissed[reminder.id] && reminder.at <= +now && reminder.at > +now - 2 * minute)
+    const due = candidates.filter(reminder => !dismissed[reminder.id] && !delivered.current.has(reminder.id) && reminder.at <= +now && reminder.at > +now - 2 * minute)
       .sort((a, b) => Number(Boolean(b.high)) - Number(Boolean(a.high)) || a.at - b.at);
     if (!due.length) return;
+    delivered.current = new Set(due.map(reminder => reminder.id));
     setDismissed(previous => Object.fromEntries([
       ...Object.entries(previous).filter(([, stamp]) => stamp > +now - 9 * 86400_000),
       ...due.map(reminder => [reminder.id, +now] as const),
@@ -60,6 +62,10 @@ export function useReminders(now: Date, today: string, place: Place, events: Cal
     setSnoozed(previous => previous.filter(item => !due.some(reminder => reminder.id === item.id) && item.at > +now - 2 * minute));
     if (quiet) return;
     setQueue(previous => [...previous, ...due]);
+    if (preferences.alertMode === 'system' && window.desktopAlarm) {
+      for (const reminder of due) void window.desktopAlarm.notify(reminder.title, Boolean(reminder.sound)).catch(() => {});
+      return;
+    }
     if (preferences.alertMode === 'system' && 'Notification' in window && Notification.permission === 'granted') {
       try {
         for (const reminder of due) new Notification(reminder.title, { tag: reminder.id, silent: true });

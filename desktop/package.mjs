@@ -7,6 +7,7 @@ const stage = await mkdtemp(join(tmpdir(), 'jewish-calendar-'));
 try {
   await mkdir(join(stage, 'desktop'));
   await cp('desktop/main.cjs', join(stage, 'desktop/main.cjs'));
+  await cp('desktop/preload.cjs', join(stage, 'desktop/preload.cjs'));
   await cp('desktop/tray.png', join(stage, 'desktop/tray.png'));
   await cp('dist-desktop', join(stage, 'dist-desktop'), { recursive: true });
   const { version: electronVersion } = JSON.parse(await readFile('node_modules/electron/package.json', 'utf8'));
