@@ -14,7 +14,25 @@ ShowInstDetails show
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "Hebrew"
 
+Function CheckInstalledProgram
+  check:
+    IfFileExists "$INSTDIR\Jewish Calendar.exe" 0 ready
+    ClearErrors
+    FileOpen $0 "$INSTDIR\Jewish Calendar.exe" a
+    IfErrors blocked
+    FileClose $0
+    Goto ready
+  blocked:
+    IfSilent cancelled
+    MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "אין אפשרות לעדכן את לוח יהודי כרגע. אם הלוח פתוח, לחץ לחיצה ימנית על הסמל שלו ליד שעון Windows ובחר יציאה. לאחר מכן לחץ נסה שנית." IDRETRY check
+  cancelled:
+    SetErrorLevel 2
+    Quit
+  ready:
+FunctionEnd
+
 Section
+  Call CheckInstalledProgram
   SetOutPath "$INSTDIR"
   File /r "../release/Jewish Calendar-win32-x64/*"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
