@@ -1,6 +1,6 @@
 import UpdateControls from './UpdateControls';
 import { useState } from 'react';
-import { Place, places, TimeId, timeIds, timeLabels } from './jewishDay';
+import { defaultMgaMethod, mgaMethods, type MgaMethod, Place, places, TimeId, timeIds, timeLabels } from './jewishDay';
 
 export type Preferences = {
   theme: 'system' | 'dark' | 'light';
@@ -9,6 +9,7 @@ export type Preferences = {
   times: TimeId[];
   hidden: ('times' | 'tasks' | 'reminders')[];
   quiet: boolean;
+  mgaMethod?: MgaMethod;
   quietFrom?: string;
   quietUntil?: string;
   timeSounds?: Partial<Record<TimeId, boolean>>;
@@ -110,6 +111,9 @@ export default function CalendarSettings({ preferences, save, close, backup }: {
           <label>דקות לצאת שבת או חג אחרי השקיעה<input name="havdalahMinutes" type="number" min="1" max="180" placeholder="ברירת המחדל היא 8.5 מעלות" /></label>
         </fieldset>}
         {error && <p role="alert">{error}</p>}
+        <label>שיטת מג״א לקריאת שמע ולתפילה<select value={draft.mgaMethod ?? defaultMgaMethod} onChange={event => setDraft({ ...draft, mgaMethod: event.target.value as MgaMethod })}>
+          {Object.entries(mgaMethods).map(([method, title]) => <option key={method} value={method}>{title}</option>)}
+        </select></label>
         <details><summary>התאמת מסך היום וזמני היום</summary>
           {([['times', 'זמני היום'], ['tasks', 'משימות'], ['reminders', 'התזכורת הבאה']] as const).map(([id, label]) =>
             <label className="inline-option" key={id}><input type="checkbox" checked={!draft.hidden.includes(id)} onChange={() => setDraft({ ...draft, hidden: draft.hidden.includes(id) ? draft.hidden.filter(item => item !== id) : [...draft.hidden, id] })} /> {label}</label>)}

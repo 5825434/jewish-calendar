@@ -5,7 +5,7 @@ import AlarmPanel from './AlarmPanel';
 import Agenda from './Agenda';
 import CalendarSettings, { Preferences } from './CalendarSettings';
 import MonthCalendar, { CalendarEvent, occursOn, readEvents, STORAGE_KEY } from './MonthCalendar';
-import { clock, dailyTimes, fromDateKey, hebrewDayKey, jewishEvents, localDateKey, places, readStored, shiftDate, timeIds, timeLabels } from './jewishDay';
+import { clock, dailyTimes, defaultMgaMethod, mgaMethods, fromDateKey, hebrewDayKey, jewishEvents, localDateKey, places, readStored, shiftDate, timeIds, timeLabels } from './jewishDay';
 import { useReminders } from './reminders';
 import { formHebrewDate, hebrewDate, Repeat, repeatLabels } from './scheduleDate';
 import { accountKey, installedApp } from './cloudConfig';
@@ -105,7 +105,7 @@ export default function App({ userId, accountButton, accountPanel, guestSnapshot
   const today = localDateKey(now, place.zone);
   const date = selection ?? today;
   const isToday = date === today;
-  const times = useMemo(() => dailyTimes(date, place), [date, place]);
+  const times = useMemo(() => dailyTimes(date, place, preferences.mgaMethod), [date, place, preferences.mgaMethod]);
   const dayKey = isToday ? hebrewDayKey(today, now, times.sunset) : date;
   const dateHeb = hebrewDate(fromDateKey(dayKey), true);
   const dark = preferences.theme === 'system' ? systemDark : preferences.theme === 'dark';
@@ -268,7 +268,7 @@ export default function App({ userId, accountButton, accountPanel, guestSnapshot
             <div className="sectionHead"><div><h2>זמני היום</h2><small>Hebcal · סוגי חישוב ומנהגים בהמשך העמוד</small></div>
               {visibleTimes.length > 4 && <button onClick={() => setAllTimes(value => !value)}>{allTimes ? 'הצג פחות' : 'כל הזמנים'} ←</button>}</div>
             <div className="times">{previewTimes.map(id => <div className="timeCard" key={id}>
-              {id === 'sunset' ? <Sunset /> : <Clock3 />}<div><small>{timeLabels[id]}</small><b><bdi>{clock(times[id], place.zone)}</bdi></b></div>
+              {id === 'sunset' ? <Sunset /> : <Clock3 />}<div><small>{timeLabels[id]}{(id === 'shemaMGA' || id === 'prayerMGA') && <><br />{mgaMethods[preferences.mgaMethod ?? defaultMgaMethod]}</>}</small><b><bdi>{clock(times[id], place.zone)}</bdi></b></div>
             </div>)}</div>
           </>}
           <div className="panels">
@@ -286,7 +286,7 @@ export default function App({ userId, accountButton, accountPanel, guestSnapshot
             {dayEvents.map(event => <p key={event.id}>{event.time && <bdi>{event.time} · </bdi>}{event.title}</p>)}
           </section>}
           {!preferences.hidden.includes('times') && <details className="method-note"><summary>שיטות חישוב ומנהגים</summary>
-            <p>חישוב Hebcal. גובה החישוב למיקום הפעיל {place.elevation ?? 0} מטרים. סוף זמן שמע ותפילה לפי הגר״א מוצגים לצד מג״א (72 דקות קבועות). צאת הכוכבים מחושב ב־8.5° מתחת לאופק. {place.havdalahMinutes === undefined ? 'הבדלה מחושבת לפי אותו ערך.' : `הבדלה מחושבת ${place.havdalahMinutes} דקות אחרי השקיעה.`} הדלקת נרות לפי המיקום והגדרתו. יש לאמת את הזמנים לפי הלוח והמנהג המקומיים.</p>
+            <p>חישוב Hebcal. גובה החישוב למיקום הפעיל {place.elevation ?? 0} מטרים. סוף זמן שמע ותפילה לפי הגר״א מוצגים לצד מג״א ({mgaMethods[preferences.mgaMethod ?? defaultMgaMethod]}). צאת הכוכבים מחושב ב־8.5° מתחת לאופק. {place.havdalahMinutes === undefined ? 'הבדלה מחושבת לפי אותו ערך.' : `הבדלה מחושבת ${place.havdalahMinutes} דקות אחרי השקיעה.`} הדלקת נרות לפי המיקום והגדרתו. יש לאמת את הזמנים לפי הלוח והמנהג המקומיים.</p>
           </details>}
         </>}
         {tab === 'alarm' && <AlarmPanel preferences={preferences} place={place} next={reminders.next} openSettings={() => setSettings(true)}

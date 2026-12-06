@@ -27,16 +27,16 @@ export function useReminders(now: Date, today: string, place: Place, events: Cal
         result.push({ id: `${event.id}-${day}-${event.time}-${event.alert}-${place.zone}`, title: event.title, at: eventTime(day, event.time, place.zone) - event.alert * minute, sound: event.sound, high: event.priority === 'high' });
       }
       if (!Object.keys(preferences.alerts).length) continue;
-      const times = dailyTimes(day, place);
+      const times = dailyTimes(day, place, preferences.mgaMethod);
       for (const id of Object.keys(preferences.alerts) as TimeId[]) {
         const lead = preferences.alerts[id];
         const time = times[id];
         if (lead === undefined || !time || !Number.isFinite(+time)) continue;
-        result.push({ id: `${place.id}-${id}-${day}-${lead}`, title: timeLabels[id], at: +time - lead * minute, sound: preferences.timeSounds?.[id] });
+        result.push({ id: `${place.id}-${id}-${day}-${lead}${preferences.mgaMethod && preferences.mgaMethod !== 'fixed72' && (id === 'shemaMGA' || id === 'prayerMGA') ? '-' + preferences.mgaMethod : ''}`, title: timeLabels[id], at: +time - lead * minute, sound: preferences.timeSounds?.[id] });
       }
     }
     return [...result, ...snoozed].sort((a, b) => a.at - b.at);
-  }, [events, today, place, preferences.alerts, preferences.timeSounds, snoozed]);
+  }, [events, today, place, preferences.alerts, preferences.mgaMethod, preferences.timeSounds, snoozed]);
   const todayTimes = useMemo(() => preferences.quiet ? dailyTimes(today, place) : undefined, [preferences.quiet, today, place]);
   const jewishQuiet = Boolean(todayTimes && quietJewishDay(today, todayTimes, now, place.israel));
   const { quietFrom, quietUntil } = preferences;
