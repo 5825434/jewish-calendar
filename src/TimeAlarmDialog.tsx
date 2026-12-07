@@ -1,3 +1,4 @@
+import MinutePicker from './MinutePicker';
 import { useEffect, useRef, useState } from 'react';
 import { Clock3, X } from 'lucide-react';
 import { relativeAlarmInstant } from './alarmSchedule';
@@ -35,7 +36,7 @@ export default function TimeAlarmDialog({ id, time, zone, initial, initialSound,
       <h2 id="time-alarm-title"><Clock3 size={17} /> התראה · {timeLabels[id]}</h2>
       <form onSubmit={event => { event.preventDefault(); save(offset, sound); }}>
         <div className="form-row">
-          <label>דקות<input type="number" min="0" max="1440" required value={minutes} onChange={event => setMinutes(event.target.value)} /></label>
+          <MinutePicker label="דקות" required value={minutes} onChange={setMinutes} />
           <label>ביחס לזמן<select value={direction} onChange={event => setDirection(event.target.value)}>
             <option value="before">לפני</option><option value="after">אחרי</option>
           </select></label>
