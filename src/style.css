@@ -54,3 +54,15 @@
 .alarm-panel p, .alarm-panel li { font-size: 14px; }
 .alarm-panel .date-link { display: inline; margin-inline-start: 8px; }
 .alarm-panel li { margin-block: 8px; }
+.timeCard { position: relative; text-align: start; font: inherit; color: var(--text); cursor: pointer; }
+.timeCard:hover, .timeCard:focus-visible { border-color: var(--blue); }
+.timeCard .time-alarm-mark { display: inline-flex; align-items: center; gap: 4px; margin-inline-start: auto; }
+.alarm-popover { position: fixed; inset: auto; margin: 0; padding: 0; width: min(340px, calc(100vw - 16px)); max-height: calc(100dvh - 16px); overflow: auto; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 14px; }
+.alarm-popover::backdrop { background: rgb(0 0 0 / 28%); }
+.alarm-popover-body { padding: 15px; }
+.alarm-popover h2 { font-size: 16px; display: flex; align-items: center; gap: 6px; }
+.alarm-popover label:not(.inline-option) { display: grid; gap: 5px; }
+.alarm-popover .inline-option { margin-block: 10px; }
+.alarm-popover input[type=number], .fixed-alarm-panel input:not([type=checkbox]) { min-width: 0; max-width: 100%; padding: 8px; background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; }
+.fixed-alarm-panel { margin-top: 16px; }
+.heroFoot { flex-wrap: wrap; gap: 6px 16px; }

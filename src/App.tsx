@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Bell, CalendarDays, Check, ChevronLeft, ChevronRight, Clock3, MapPin, Moon, Pencil, Plus, Settings, Sun, Sunset, Trash2 } from 'lucide-react';
 import BackupControls from './BackupControls';
+import TimeAlarmDialog from './TimeAlarmDialog';
+import { relativeAlarmLabel } from './alarmSchedule';
 import AlarmPanel from './AlarmPanel';
 import Agenda from './Agenda';
 import CalendarSettings, { Preferences } from './CalendarSettings';
 import MonthCalendar, { CalendarEvent, occursOn, readEvents, STORAGE_KEY } from './MonthCalendar';
-import { clock, dailyTimes, defaultMgaMethod, mgaMethods, fromDateKey, hebrewDayKey, jewishEvents, localDateKey, places, readStored, shiftDate, timeIds, timeLabels } from './jewishDay';
+import { clock, dafYomi, dailyTimes, defaultMgaMethod, mgaMethods, fromDateKey, hebrewDayKey, jewishEvents, localDateKey, places, readStored, shiftDate, timeIds, timeLabels, type TimeId } from './jewishDay';
 import { useReminders } from './reminders';
 import { formHebrewDate, hebrewDate, Repeat, repeatLabels } from './scheduleDate';
 import { accountKey, installedApp } from './cloudConfig';
@@ -43,15 +45,20 @@ const tabLabels = { day: 'היום', calendar: 'לוח שנה', tasks: 'משימ
 const viewLabels = { week: 'שבוע', month: 'חודש', agenda: 'סדר יום' };
 const gregorian = new Intl.DateTimeFormat('he-IL', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 
+function withSunrise(preferences: Preferences): Preferences {
+  if (preferences.timesVersion === 2) return preferences;
+  return { ...preferences, timesVersion: 2, times: [...new Set([...preferences.times, 'sunrise'] as const)] };
+}
+
 function initialPreferences(userId?: string, persistent = true): Preferences {
   const oldTheme = userId || !persistent ? null : localStorage.getItem('jc.theme');
   const defaults: Preferences = {
     theme: oldTheme === 'light' || oldTheme === 'dark' ? oldTheme : 'system',
     activePlace: places.find(place => persistent && !userId && place.name === localStorage.getItem('jc.city'))?.id ?? 'jerusalem',
     savedPlaces: [], times: [...new Set(['shemaMGA', 'shemaGRA', 'noon', 'sunset', ...timeIds] as const)],
-    hidden: [], quiet: false, alerts: {}, alertMode: 'app',
+    timesVersion: 2, hidden: [], quiet: false, alerts: {}, alertMode: 'app',
   };
-  return persistent ? readStored(accountKey('jc.preferences', userId), defaults) : defaults;
+  return persistent ? withSunrise(readStored(accountKey('jc.preferences', userId), defaults)) : defaults;
 }
 
 export type Snapshot = { version: 1; preferences: Preferences; tasks: Task[]; events: CalendarEvent[] };
@@ -80,6 +87,7 @@ export default function App({ userId, accountButton, accountPanel, guestSnapshot
   const [editing, setEditing] = useState<string>();
   const [tab, setTab] = useState<Tab>('day');
   const [view, setView] = useState<View>('month');
+  const [timeAlarm, setTimeAlarm] = useState<{ id: TimeId; anchor: DOMRect }>();
   const [settings, setSettings] = useState(false);
   const [allTimes, setAllTimes] = useState(false);
   const [now, setNow] = useState(new Date());
@@ -107,6 +115,7 @@ export default function App({ userId, accountButton, accountPanel, guestSnapshot
   const isToday = date === today;
   const times = useMemo(() => dailyTimes(date, place, preferences.mgaMethod), [date, place, preferences.mgaMethod]);
   const dayKey = isToday ? hebrewDayKey(today, now, times.sunset) : date;
+  const daf = useMemo(() => dafYomi(dayKey), [dayKey]);
   const dateHeb = hebrewDate(fromDateKey(dayKey), true);
   const dark = preferences.theme === 'system' ? systemDark : preferences.theme === 'dark';
   const dayInfo = useMemo(() => jewishEvents(dayKey, dayKey, place.israel), [dayKey, place.israel]);
@@ -116,6 +125,7 @@ export default function App({ userId, accountButton, accountPanel, guestSnapshot
     return entry ? [entry] : [];
   })], [events, tasks]);
   const reminders = useReminders(now, today, place, agendaEvents, preferences, persistent, userId);
+  const nextAlarmZone = reminders.next?.zone ?? place.zone;
   const dayTasks = tasks.filter(task => taskOnDate(task, date));
   const dayEvents = agendaEvents.filter(event => event.kind !== 'task' && occursOn(event, date));
 
@@ -192,9 +202,9 @@ export default function App({ userId, accountButton, accountPanel, guestSnapshot
 
   const step = tab === 'calendar' && view !== 'month' ? (view === 'week' ? 7 : 30) : 1;
   const visibleTimes = preferences.times.filter(id => id !== 'candles' && id !== 'havdalah' || times[id]);
-  const previewTimes = allTimes ? visibleTimes : [...new Set([...visibleTimes.slice(0, 4), ...visibleTimes.filter(id => id === 'candles' || id === 'havdalah')])];
+  const previewTimes = allTimes ? visibleTimes : [...new Set([...visibleTimes.slice(0, 4), ...visibleTimes.filter(id => id === 'candles' || id === 'havdalah' || id === 'sunrise')])];
   function restore(snapshot: Snapshot) {
-    setPreferences(snapshot.preferences);
+    setPreferences(withSunrise(snapshot.preferences));
     setTasks(snapshot.tasks);
     setEvents(snapshot.events);
   }
@@ -213,7 +223,7 @@ export default function App({ userId, accountButton, accountPanel, guestSnapshot
   function importBackup(backup: Snapshot) {
     setTasks(current => mergeItems(current, backup.tasks));
     setEvents(current => mergeItems(current, backup.events));
-    setPreferences(backup.preferences);
+    setPreferences(withSunrise(backup.preferences));
     setSettings(false);
     setBackupNote("הגיבוי שוחזר.");
   }
@@ -262,14 +272,16 @@ export default function App({ userId, accountButton, accountPanel, guestSnapshot
               <p>השקיעה {isToday ? 'היום' : 'בתאריך שנבחר'} · <bdi>{clock(times.sunset, place.zone)}</bdi></p></div>
               <div className="sunGraphic" aria-hidden="true">☀</div>
             </div>
-            <div className="heroFoot"><span>{place.name} · <bdi>{place.zone}</bdi></span>{parasha && <span>פרשת השבוע · {parasha.render('he')}</span>}</div>
+            <div className="heroFoot"><span>{place.name} · <bdi>{place.zone}</bdi></span>{parasha && <span>פרשת השבוע · {parasha.render('he')}</span>}{daf && <span>{daf}</span>}</div>
           </section>
           {!preferences.hidden.includes('times') && <>
             <div className="sectionHead"><div><h2>זמני היום</h2><small>Hebcal · סוגי חישוב ומנהגים בהמשך העמוד</small></div>
               {visibleTimes.length > 4 && <button onClick={() => setAllTimes(value => !value)}>{allTimes ? 'הצג פחות' : 'כל הזמנים'} ←</button>}</div>
-            <div className="times">{previewTimes.map(id => <div className="timeCard" key={id}>
+            <div className="times">{previewTimes.map(id => <button type="button" className="timeCard" key={id} aria-haspopup="dialog"
+              onClick={event => setTimeAlarm({ id, anchor: event.currentTarget.getBoundingClientRect() })}>
               {id === 'sunset' ? <Sunset /> : <Clock3 />}<div><small>{timeLabels[id]}{(id === 'shemaMGA' || id === 'prayerMGA') && <><br />{mgaMethods[preferences.mgaMethod ?? defaultMgaMethod]}</>}</small><b><bdi>{clock(times[id], place.zone)}</bdi></b></div>
-            </div>)}</div>
+              {preferences.alerts[id] !== undefined && <small className="time-alarm-mark"><Bell size={14} aria-hidden="true" />{relativeAlarmLabel(preferences.alerts[id]!)}</small>}
+            </button>)}</div>
           </>}
           <div className="panels">
             {!preferences.hidden.includes('tasks') && <section className="panel">
@@ -278,7 +290,7 @@ export default function App({ userId, accountButton, accountPanel, guestSnapshot
               {!dayTasks.length && <p className="muted">אין משימות ליום הזה.</p>}
             </section>}
             {!preferences.hidden.includes('reminders') && <section className="panel reminder"><Bell /><h2>התזכורת הבאה</h2>
-              {reminders.next ? <p>{reminders.next.title} · {gregorian.format(fromDateKey(localDateKey(new Date(reminders.next.at), place.zone)))} · <bdi>{clock(new Date(reminders.next.at), place.zone)}</bdi></p> : <p>אין תזכורות מתוזמנות בשבוע הקרוב.</p>}
+              {reminders.next ? <p>{reminders.next.title} · {gregorian.format(fromDateKey(localDateKey(new Date(reminders.next.at), nextAlarmZone)))} · <bdi>{clock(new Date(reminders.next.at), nextAlarmZone)}</bdi></p> : <p>אין תזכורות מתוזמנות בשבוע הקרוב.</p>}
             </section>}
           </div>
           {(dayEvents.length > 0 || dayInfo.length > 0) && <section className="panel day-events"><h2>אירועים ומועדים</h2>
@@ -319,6 +331,17 @@ export default function App({ userId, accountButton, accountPanel, guestSnapshot
       </div>
     </main>
     {accountPanel?.({ version: 1, preferences, tasks, events }, restore, importGuest, setEvents)}
+    {timeAlarm && <TimeAlarmDialog id={timeAlarm.id} anchor={timeAlarm.anchor} time={times[timeAlarm.id]} zone={place.zone}
+      initial={preferences.alerts[timeAlarm.id]} initialSound={preferences.timeSounds?.[timeAlarm.id] ?? true} close={() => setTimeAlarm(undefined)}
+      save={(offset, sound) => {
+        const id = timeAlarm.id;
+        const alerts = { ...preferences.alerts, [id]: offset };
+        if (offset === undefined) delete alerts[id];
+        const value: Preferences = { ...preferences, alerts, timeSounds: { ...preferences.timeSounds, [id]: sound }, alertMode: offset === undefined ? preferences.alertMode : 'system' };
+        setPreferences(value);
+        if (value.alertMode !== preferences.alertMode) requestNotifications(value);
+        setTimeAlarm(undefined);
+      }} />}
     {settings && <CalendarSettings preferences={preferences} save={savePreferences} close={() => setSettings(false)} backup={<BackupControls snapshot={{ version: 1, tasks, events, preferences }} restore={importBackup} />} />}
   </div>;
 }

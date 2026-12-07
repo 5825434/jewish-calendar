@@ -1,4 +1,5 @@
-import { calendar, CandleLightingEvent, HDate, HavdalahEvent, Location, Zmanim } from '@hebcal/core';
+import '@hebcal/learning/dafYomi';
+import { calendar, DailyLearning, CandleLightingEvent, HDate, HavdalahEvent, Location, Zmanim } from '@hebcal/core';
 
 export type Place = { id: string; name: string; latitude: number; longitude: number; zone: string; israel: boolean; candleMinutes?: number; elevation?: number; havdalahMinutes?: number };
 
@@ -50,7 +51,7 @@ export function clock(instant: Date | undefined, zone: string) {
 }
 
 export const timeLabels = {
-  dawn: 'עלות השחר', recognition: 'משיכיר', shemaMGA: 'סוף זמן שמע · מג״א',
+  sunrise: 'נץ החמה', dawn: 'עלות השחר', recognition: 'משיכיר', shemaMGA: 'סוף זמן שמע · מג״א',
   shemaGRA: 'סוף זמן שמע · גר״א', prayerMGA: 'סוף זמן תפילה · מג״א',
   prayerGRA: 'סוף זמן תפילה · גר״א', noon: 'חצות היום', earlyMincha: 'מנחה גדולה',
   lateMincha: 'מנחה קטנה', plag: 'פלג המנחה', sunset: 'שקיעה', night: 'צאת הכוכבים',
@@ -102,7 +103,7 @@ export function dailyTimes(key: string, place: Place, method = defaultMgaMethod)
   });
   const [shemaMGA, prayerMGA] = mgaTimes(times, method);
   return {
-    dawn: times.alotHaShachar(), recognition: times.misheyakir(),
+    sunrise: times.neitzHaChama(), dawn: times.alotHaShachar(), recognition: times.misheyakir(),
     shemaMGA, shemaGRA: times.sofZmanShma(),
     prayerMGA, prayerGRA: times.sofZmanTfilla(),
     noon: times.chatzot(), earlyMincha: times.minchaGedola(), lateMincha: times.minchaKetana(),
@@ -111,6 +112,10 @@ export function dailyTimes(key: string, place: Place, method = defaultMgaMethod)
     candles: timed.find(event => event instanceof CandleLightingEvent)?.eventTime,
     havdalah: timed.find(event => event instanceof HavdalahEvent)?.eventTime,
   };
+}
+
+export function dafYomi(key: string) {
+  return DailyLearning.lookup('dafYomi', new HDate(fromDateKey(key)), false)?.render('he');
 }
 
 export function hebrewDayKey(civilKey: string, instant: Date, sunset: Date | undefined) {

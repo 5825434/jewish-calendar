@@ -3,7 +3,7 @@ import { CalendarDays, ChevronLeft, ChevronRight, Plus, Trash2, X, Star, Pencil 
 import { HDate, gematriya, HebrewCalendar } from '@hebcal/core';
 import './month-calendar.css';
 import { formHebrewDate, hebrewDate, HebrewDateFields, Repeat, repeatLabels } from './scheduleDate';
-import { dateKey, fromDateKey, jewishEvents as getJewishEvents, readStored } from './jewishDay';
+import { dafYomi, dateKey, fromDateKey, jewishEvents as getJewishEvents, readStored } from './jewishDay';
 
 export type EventKind = 'personal' | 'birthday' | 'anniversary' | 'yahrzeit' | 'reminder' | 'task';
 type JewishDayEvent = { id: string; title: string; date: string; category: string };
@@ -112,6 +112,7 @@ export default function MonthCalendar({ persistent, todayKey, date, setDate, isr
     });
   }, [cells, israel]);
 
+  const daf = useMemo(() => dafYomi(selectedDate), [selectedDate]);
   const selectedJewishEvents = jewishEvents.filter(event => event.date === selectedDate);
 
   const monthEvents = entries.filter(event => cells.some(date => dateKey(monthStart(date, mode)) === dateKey(visibleMonth) && occursOn(event, dateKey(date))));
@@ -251,6 +252,7 @@ export default function MonthCalendar({ persistent, todayKey, date, setDate, isr
             <div>
               <small>היום שנבחר</small>
               <h3>{hebrewDate(fromDateKey(selectedDate), true)}</h3>
+              {daf && <p>{daf}</p>}
               <p>{new Intl.DateTimeFormat('he-IL', { weekday: 'long', day: 'numeric', month: 'long' }).format(fromDateKey(selectedDate))}</p>
               {selectedJewishEvents.length > 0 && <div className="jewish-day-events">{selectedJewishEvents.map(event => <span key={event.id}><Star size={12} /> {event.title}</span>)}</div>}
             </div>
