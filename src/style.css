@@ -66,3 +66,16 @@
 .alarm-popover input[type=number], .fixed-alarm-panel input:not([type=checkbox]) { min-width: 0; max-width: 100%; padding: 8px; background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; }
 .fixed-alarm-panel { margin-top: 16px; }
 .heroFoot { flex-wrap: wrap; gap: 6px 16px; }
+.all-times-dialog { inset: 0; margin: auto; width: min(460px, calc(100vw - 16px)); max-height: min(720px, calc(100dvh - 24px)); }
+.all-times-list { display: grid; gap: 6px; }
+.all-times-list .timeCard { width: 100%; }
+.minutes-field { min-width: 0; }
+.minutes-field > label { display: block; margin: 0 0 5px; }
+.minutes-input { display: flex; align-items: center; gap: 4px; }
+.minutes-input input, .minutes-custom input { width: 92px; min-width: 0; color: var(--text); background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 8px; }
+.minutes-trigger, .minute-presets button, .minutes-custom button { color: var(--text); background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 7px; cursor: pointer; }
+.minutes-trigger { display: inline-flex; align-items: center; gap: 4px; }
+.minutes-popover { position: fixed; inset: auto; margin: 0; padding: 10px; width: min(240px, calc(100vw - 16px)); max-height: calc(100dvh - 16px); color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 8px 32px rgb(0 0 0 / 24%); }
+.minute-presets { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
+.minute-presets button[aria-pressed=true] { border-color: var(--blue); }
+.minutes-custom { display: flex; gap: 7px; flex-wrap: wrap; align-items: center; margin-top: 10px; }

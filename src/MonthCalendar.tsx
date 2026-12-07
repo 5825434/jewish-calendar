@@ -1,3 +1,4 @@
+import MinutePicker from './MinutePicker';
 import { useEffect, useMemo, useState } from 'react';
 import { CalendarDays, ChevronLeft, ChevronRight, Plus, Trash2, X, Star, Pencil } from 'lucide-react';
 import { HDate, gematriya, HebrewCalendar } from '@hebcal/core';
@@ -285,7 +286,7 @@ export default function MonthCalendar({ persistent, todayKey, date, setDate, isr
               {dateError && <small role="alert">{dateError}</small>}
               <label>שעה במיקום הפעיל<input type="time" value={time} onChange={event => setTime(event.target.value)} /></label>
               <label>עדיפות<select value={priority} onChange={event => setPriority(event.target.value === 'high' ? 'high' : 'normal')}><option value="normal">רגילה</option><option value="high">גבוהה</option></select></label>
-              {time && <><label>התראה בדקות לפני השעה<input type="number" min="0" max="1440" value={alert} onChange={event => setAlert(event.target.value)} placeholder="ללא התראה" /></label>
+              {time && <><MinutePicker label="התראה בדקות לפני השעה" value={alert} onChange={setAlert} placeholder="ללא התראה" />
               <label className="inline-option"><input type="checkbox" checked={sound} onChange={event => setSound(event.target.checked)} /> צליל להתראה</label></>}
               <label>חזרה על האירוע
                 <select value={repeat} onChange={event => setRepeat(event.target.value as Repeat)}>

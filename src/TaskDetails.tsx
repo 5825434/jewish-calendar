@@ -1,3 +1,4 @@
+import MinutePicker from './MinutePicker';
 import { HebrewDateFields, Repeat, repeatLabels } from './scheduleDate';
 
 export type TaskSettings = {
@@ -35,7 +36,7 @@ export default function TaskDetails({ today, date, setDate, hebrew, setHebrew, v
       </>}
     </div>
     {hasDate && value.time && <div className="form-row">
-      <label>התראה מראש בדקות<input type="number" min="0" max="1440" placeholder="ללא התראה" value={value.alert} onChange={event => onChange({ ...value, alert: event.target.value })} /></label>
+      <MinutePicker label="התראה מראש בדקות" placeholder="ללא התראה" value={value.alert} onChange={alert => onChange({ ...value, alert })} />
       <label className="inline-option"><input type="checkbox" checked={value.sound} onChange={event => onChange({ ...value, sound: event.target.checked })} /> צליל להתראה</label>
     </div>}
   </details>;

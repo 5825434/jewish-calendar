@@ -94,9 +94,9 @@ export function useReminders(now: Date, today: string, place: Place, events: Cal
     }
   }, [candidates, dismissed, now, preferences.alertMode, quiet]);
 
-  function snooze() {
-    if (!shown) return;
-    const at = Date.now() + 5 * minute;
+  function snooze(minutes: number) {
+    if (!shown || !Number.isInteger(minutes) || minutes < 1 || minutes > 1440) return;
+    const at = Date.now() + minutes * minute;
     setSnoozed(previous => [...previous, { ...shown, id: `${shown.id}-snooze-${at}`, at }]);
     setQueue(previous => previous.slice(1));
   }

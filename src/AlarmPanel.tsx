@@ -1,3 +1,4 @@
+import MinutePicker from './MinutePicker';
 import { useEffect, useState } from 'react';
 import FixedAlarms from './FixedAlarms';
 import { relativeAlarmLabel } from './alarmSchedule';
@@ -82,7 +83,7 @@ export default function AlarmPanel({ preferences, place, next, save, openSetting
           setDirection((preferences.alerts[id] ?? 15) < 0 ? 'after' : 'before');
           setSound(preferences.timeSounds?.[id] ?? true);
         }}>{timeIds.map(id => <option key={id} value={id}>{timeLabels[id]}</option>)}</select></label>
-        <label>דקות<input type="number" min="0" max="1440" required value={minutes} onChange={event => setMinutes(event.target.value)} /></label>
+        <MinutePicker label="דקות" required value={minutes} onChange={setMinutes} />
         <label>ביחס לזמן<select value={direction} onChange={event => setDirection(event.target.value)}><option value="before">לפני</option><option value="after">אחרי</option></select></label>
         <label className="inline-option"><input type="checkbox" checked={sound} onChange={event => setSound(event.target.checked)} /> צליל</label>
         <button type="submit">שמירת התראה</button>

@@ -1,3 +1,4 @@
+import MinutePicker from './MinutePicker';
 import type { FixedAlarm } from './alarmSchedule';
 import UpdateControls from './UpdateControls';
 import { useState } from 'react';
@@ -109,9 +110,9 @@ export default function CalendarSettings({ preferences, save, close, backup }: {
           </div>
           <label>אזור זמן<input dir="ltr" name="zone" required defaultValue={Intl.DateTimeFormat().resolvedOptions().timeZone} /></label>
           <label className="inline-option"><input type="checkbox" name="israel" defaultChecked={Intl.DateTimeFormat().resolvedOptions().timeZone === 'Asia/Jerusalem'} /> לוח ארץ ישראל</label>
-          <label>דקות להדלקת נרות לפני השקיעה<input name="candleMinutes" type="number" min="1" max="120" placeholder="ברירת המחדל של Hebcal" /></label>
+          <MinutePicker label="דקות להדלקת נרות לפני השקיעה" name="candleMinutes" min={1} max={120} presets={[15, 18, 20, 30, 40]} placeholder="ברירת המחדל של Hebcal" />
           <label>גובה מעל פני הים במטרים<input name="elevation" type="number" min="0" max="9000" placeholder="ברירת המחדל היא 0" /></label>
-          <label>דקות לצאת שבת או חג אחרי השקיעה<input name="havdalahMinutes" type="number" min="1" max="180" placeholder="ברירת המחדל היא 8.5 מעלות" /></label>
+          <MinutePicker label="דקות לצאת שבת או חג אחרי השקיעה" name="havdalahMinutes" min={1} max={180} presets={[30, 40, 45, 50, 60, 72]} placeholder="ברירת המחדל היא 8.5 מעלות" />
         </fieldset>}
         {error && <p role="alert">{error}</p>}
         <label>שיטת מג״א לקריאת שמע ולתפילה<select value={draft.mgaMethod ?? defaultMgaMethod} onChange={event => setDraft({ ...draft, mgaMethod: event.target.value as MgaMethod })}>
@@ -126,7 +127,7 @@ export default function CalendarSettings({ preferences, save, close, backup }: {
               <label className="inline-option"><input type="checkbox" checked={enabled} onChange={() => setDraft({ ...draft, times: enabled ? draft.times.filter(time => time !== id) : [...draft.times, id] })} /> {timeLabels[id]}</label>
               {enabled && <div><button type="button" aria-label={`הקדמת ${timeLabels[id]} בתצוגה`} disabled={index === 0} onClick={() => move(index, -1)}>↑</button>
               <button type="button" aria-label={`דחיית ${timeLabels[id]} בתצוגה`} disabled={index === draft.times.length - 1} onClick={() => move(index, 1)}>↓</button></div>}
-              <label>דקות להתראה (חיובי לפני, שלילי אחרי)<input type="number" min="-1440" max="1440" placeholder="ללא התראה" value={draft.alerts[id] ?? ''} onChange={event => setDraft({ ...draft, alerts: { ...draft.alerts, [id]: event.target.value === '' ? undefined : Number(event.target.value) } })} /></label>
+              <MinutePicker label="דקות להתראה (חיובי לפני, שלילי אחרי)" min={-1440} presets={[-30, -15, -5, 0, 5, 10, 15, 30, 60]} placeholder="ללא התראה" value={draft.alerts[id] ?? ''} onChange={minutes => setDraft({ ...draft, alerts: { ...draft.alerts, [id]: minutes === '' ? undefined : Number(minutes) } })} />
               {draft.alerts[id] !== undefined && <label className="inline-option"><input type="checkbox" checked={draft.timeSounds?.[id] ?? false} onChange={event => setDraft({ ...draft, timeSounds: { ...draft.timeSounds, [id]: event.target.checked } })} /> צליל להתראה</label>}
             </div>;
           })}

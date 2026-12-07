@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Bell, CalendarDays, Check, ChevronLeft, ChevronRight, Clock3, MapPin, Moon, Pencil, Plus, Settings, Sun, Sunset, Trash2 } from 'lucide-react';
 import BackupControls from './BackupControls';
+import AllTimesDialog from './AllTimesDialog';
+import MinutePicker from './MinutePicker';
 import TimeAlarmDialog from './TimeAlarmDialog';
 import { relativeAlarmLabel } from './alarmSchedule';
 import AlarmPanel from './AlarmPanel';
@@ -202,7 +204,20 @@ export default function App({ userId, accountButton, accountPanel, guestSnapshot
 
   const step = tab === 'calendar' && view !== 'month' ? (view === 'week' ? 7 : 30) : 1;
   const visibleTimes = preferences.times.filter(id => id !== 'candles' && id !== 'havdalah' || times[id]);
-  const previewTimes = allTimes ? visibleTimes : [...new Set([...visibleTimes.slice(0, 4), ...visibleTimes.filter(id => id === 'candles' || id === 'havdalah' || id === 'sunrise')])];
+  const previewTimes = [...new Set([...visibleTimes.filter(id => id !== 'sunrise').slice(0, 4), ...visibleTimes.filter(id => id === 'candles' || id === 'havdalah')])];
+  const orderedTimes = useMemo(() => timeIds
+    .filter(id => (id !== 'candles' && id !== 'havdalah') || times[id])
+    .map(id => ({ id, hour: clock(times[id], place.zone) }))
+    .sort((a, b) => Number(a.hour === '—') - Number(b.hour === '—') || a.hour.localeCompare(b.hour))
+    .map(item => item.id), [times, place.zone]);
+
+  function timeCard(id: TimeId) {
+    return <button type="button" className="timeCard" key={id} aria-haspopup="dialog"
+      onClick={event => setTimeAlarm({ id, anchor: event.currentTarget.getBoundingClientRect() })}>
+      {id === 'sunset' ? <Sunset /> : <Clock3 />}<div><small>{timeLabels[id]}{(id === 'shemaMGA' || id === 'prayerMGA') && <><br />{mgaMethods[preferences.mgaMethod ?? defaultMgaMethod]}</>}</small><b><bdi>{clock(times[id], place.zone)}</bdi></b></div>
+      {preferences.alerts[id] !== undefined && <small className="time-alarm-mark"><Bell size={14} aria-hidden="true" />{relativeAlarmLabel(preferences.alerts[id]!)}</small>}
+    </button>;
+  }
   function restore(snapshot: Snapshot) {
     setPreferences(withSunrise(snapshot.preferences));
     setTasks(snapshot.tasks);
@@ -254,7 +269,7 @@ export default function App({ userId, accountButton, accountPanel, guestSnapshot
         {backupNote && <p role="status" className="panel">{backupNote} <button className="date-link" onClick={() => setBackupNote("")}>סגירה</button></p>}
         {reminders.shown && <div className="panel alert-banner" role="alert">
           <b>{reminders.shown.title}</b>
-          <button onClick={reminders.snooze}>דחייה ב־5 דקות</button><button onClick={reminders.close}>סגירה</button>
+          <MinutePicker key={reminders.shown.id} label="נודניק" min={1} initial="5" presets={[1, 5, 10, 15, 20, 30, 60]} onConfirm={reminders.snooze} /><button onClick={reminders.close}>סגירה</button>
         </div>}
         <div className="welcome">
           <div><h1>{tab === 'day' && isToday ? 'היום שלך' : tab === 'day' ? dateHeb : tabLabels[tab]}</h1>
@@ -276,12 +291,8 @@ export default function App({ userId, accountButton, accountPanel, guestSnapshot
           </section>
           {!preferences.hidden.includes('times') && <>
             <div className="sectionHead"><div><h2>זמני היום</h2><small>Hebcal · סוגי חישוב ומנהגים בהמשך העמוד</small></div>
-              {visibleTimes.length > 4 && <button onClick={() => setAllTimes(value => !value)}>{allTimes ? 'הצג פחות' : 'כל הזמנים'} ←</button>}</div>
-            <div className="times">{previewTimes.map(id => <button type="button" className="timeCard" key={id} aria-haspopup="dialog"
-              onClick={event => setTimeAlarm({ id, anchor: event.currentTarget.getBoundingClientRect() })}>
-              {id === 'sunset' ? <Sunset /> : <Clock3 />}<div><small>{timeLabels[id]}{(id === 'shemaMGA' || id === 'prayerMGA') && <><br />{mgaMethods[preferences.mgaMethod ?? defaultMgaMethod]}</>}</small><b><bdi>{clock(times[id], place.zone)}</bdi></b></div>
-              {preferences.alerts[id] !== undefined && <small className="time-alarm-mark"><Bell size={14} aria-hidden="true" />{relativeAlarmLabel(preferences.alerts[id]!)}</small>}
-            </button>)}</div>
+              <button type="button" aria-haspopup="dialog" onClick={() => setAllTimes(true)}>כל הזמנים ←</button></div>
+            <div className="times">{previewTimes.map(timeCard)}</div>
           </>}
           <div className="panels">
             {!preferences.hidden.includes('tasks') && <section className="panel">
@@ -331,6 +342,7 @@ export default function App({ userId, accountButton, accountPanel, guestSnapshot
       </div>
     </main>
     {accountPanel?.({ version: 1, preferences, tasks, events }, restore, importGuest, setEvents)}
+    {allTimes && <AllTimesDialog close={() => setAllTimes(false)}>{orderedTimes.map(timeCard)}</AllTimesDialog>}
     {timeAlarm && <TimeAlarmDialog id={timeAlarm.id} anchor={timeAlarm.anchor} time={times[timeAlarm.id]} zone={place.zone}
       initial={preferences.alerts[timeAlarm.id]} initialSound={preferences.timeSounds?.[timeAlarm.id] ?? true} close={() => setTimeAlarm(undefined)}
       save={(offset, sound) => {
