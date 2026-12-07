@@ -1,7 +1,8 @@
 import '@hebcal/learning/dafYomi';
+import { localPlaces } from './placeCatalog.ts';
 import { calendar, DailyLearning, CandleLightingEvent, HDate, HavdalahEvent, Location, Zmanim } from '@hebcal/core';
 
-export type Place = { id: string; name: string; latitude: number; longitude: number; zone: string; israel: boolean; candleMinutes?: number; elevation?: number; havdalahMinutes?: number };
+export type Place = { id: string; name: string; latitude: number; longitude: number; zone: string; israel: boolean; candleMinutes?: number; elevation?: number; havdalahMinutes?: number; geoNameId?: number };
 
 export const places: Place[] = [
   { id: 'jerusalem', name: 'ירושלים', latitude: 31.76904, longitude: 35.21633, zone: 'Asia/Jerusalem', israel: true, candleMinutes: 40 },
@@ -11,6 +12,7 @@ export const places: Place[] = [
   { id: 'new-york', name: 'ניו יורק', latitude: 40.71427, longitude: -74.00597, zone: 'America/New_York', israel: false },
   { id: 'london', name: 'לונדון', latitude: 51.50853, longitude: -0.12574, zone: 'Europe/London', israel: false },
   { id: 'paris', name: 'פריז', latitude: 48.85341, longitude: 2.3488, zone: 'Europe/Paris', israel: false },
+  ...localPlaces,
 ];
 
 export function readStored<T>(key: string, fallback: T): T {
