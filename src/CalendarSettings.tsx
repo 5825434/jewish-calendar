@@ -1,3 +1,4 @@
+import type { FixedAlarm } from './alarmSchedule';
 import UpdateControls from './UpdateControls';
 import { useState } from 'react';
 import { defaultMgaMethod, mgaMethods, type MgaMethod, Place, places, TimeId, timeIds, timeLabels } from './jewishDay';
@@ -7,6 +8,8 @@ export type Preferences = {
   activePlace: string;
   savedPlaces: Place[];
   times: TimeId[];
+  timesVersion?: 2;
+  fixedAlarms?: FixedAlarm[];
   hidden: ('times' | 'tasks' | 'reminders')[];
   quiet: boolean;
   mgaMethod?: MgaMethod;
@@ -123,7 +126,7 @@ export default function CalendarSettings({ preferences, save, close, backup }: {
               <label className="inline-option"><input type="checkbox" checked={enabled} onChange={() => setDraft({ ...draft, times: enabled ? draft.times.filter(time => time !== id) : [...draft.times, id] })} /> {timeLabels[id]}</label>
               {enabled && <div><button type="button" aria-label={`הקדמת ${timeLabels[id]} בתצוגה`} disabled={index === 0} onClick={() => move(index, -1)}>↑</button>
               <button type="button" aria-label={`דחיית ${timeLabels[id]} בתצוגה`} disabled={index === draft.times.length - 1} onClick={() => move(index, 1)}>↓</button></div>}
-              <label>התראה מראש בדקות<input type="number" min="0" max="1440" placeholder="ללא התראה" value={draft.alerts[id] ?? ''} onChange={event => setDraft({ ...draft, alerts: { ...draft.alerts, [id]: event.target.value === '' ? undefined : Number(event.target.value) } })} /></label>
+              <label>דקות להתראה (חיובי לפני, שלילי אחרי)<input type="number" min="-1440" max="1440" placeholder="ללא התראה" value={draft.alerts[id] ?? ''} onChange={event => setDraft({ ...draft, alerts: { ...draft.alerts, [id]: event.target.value === '' ? undefined : Number(event.target.value) } })} /></label>
               {draft.alerts[id] !== undefined && <label className="inline-option"><input type="checkbox" checked={draft.timeSounds?.[id] ?? false} onChange={event => setDraft({ ...draft, timeSounds: { ...draft.timeSounds, [id]: event.target.checked } })} /> צליל להתראה</label>}
             </div>;
           })}

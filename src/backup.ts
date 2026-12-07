@@ -38,11 +38,12 @@ const backup = z.object({
       zone, israel: z.boolean(), candleMinutes: z.number().int().min(1).max(120).optional(),
       elevation: z.number().int().min(0).max(9000).optional(), havdalahMinutes: z.number().int().min(1).max(180).optional(),
     })),
-    times: z.array(zman), hidden: z.array(z.enum(['times', 'tasks', 'reminders'])),
+    times: z.array(zman), timesVersion: z.literal(2).optional(),
+    fixedAlarms: z.array(z.object({ id, title: z.string().min(1).max(90), time, sound: z.boolean() })).optional(), hidden: z.array(z.enum(['times', 'tasks', 'reminders'])),
     mgaMethod: z.enum(Object.keys(mgaMethods) as (keyof typeof mgaMethods)[]).optional(),
     quiet: z.boolean(), quietFrom: time.or(z.literal('')).optional(), quietUntil: time.or(z.literal('')).optional(),
     timeSounds: z.partialRecord(zman, z.boolean()).optional(),
-    alerts: z.partialRecord(zman, lead), alertMode: z.enum(['app', 'system']),
+    alerts: z.partialRecord(zman, z.number().int().min(-1440).max(1440)), alertMode: z.enum(['app', 'system']),
   }),
 });
 

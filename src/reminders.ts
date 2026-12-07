@@ -1,16 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { accountKey } from './cloudConfig';
-import { Temporal } from 'temporal-polyfill';
+import { alarmInstant, relativeAlarmInstant } from './alarmSchedule';
 import { CalendarEvent, occursOn } from './MonthCalendar';
 import { Preferences } from './CalendarSettings';
-import { clock, dailyTimes, Place, quietJewishDay, readStored, shiftDate, TimeId, timeLabels } from './jewishDay';
+import { clock, dailyTimes, localDateKey, Place, quietJewishDay, readStored, shiftDate, TimeId, timeLabels } from './jewishDay';
 
-type Reminder = { id: string; title: string; at: number; sound?: boolean; high?: boolean };
+type Reminder = { id: string; title: string; at: number; sound?: boolean; high?: boolean; zone?: string };
 const minute = 60_000;
-
-function eventTime(day: string, time: string, zone: string) {
-  return Temporal.PlainDateTime.from(`${day}T${time}`).toZonedDateTime(zone).epochMilliseconds;
-}
 
 export function useReminders(now: Date, today: string, place: Place, events: CalendarEvent[], preferences: Preferences, persistent: boolean, userId?: string) {
   const [dismissed, setDismissed] = useState<Record<string, number>>(() => persistent ? readStored(accountKey('jc.alerts.dismissed', userId), {}) : {});
@@ -18,13 +14,20 @@ export function useReminders(now: Date, today: string, place: Place, events: Cal
   const delivered = useRef(new Set<string>());
   const [queue, setQueue] = useState<Reminder[]>([]);
   const shown = queue[0];
+  const deviceZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const deviceToday = localDateKey(now, deviceZone);
   const candidates = useMemo(() => {
     const result: Reminder[] = [];
     for (let offset = -1; offset < 8; offset++) {
       const day = shiftDate(today, offset);
+      const deviceDay = shiftDate(deviceToday, offset);
+      for (const alarm of preferences.fixedAlarms ?? []) {
+        const at = alarmInstant(deviceDay, alarm.time, deviceZone);
+        result.push({ id: `clock-${alarm.id}-${deviceDay}-${alarm.time}-${deviceZone}`, title: alarm.title, at, sound: alarm.sound, zone: deviceZone });
+      }
       for (const event of events) {
         if (!event.time || event.alert === undefined || !occursOn(event, day) || event.completedDates?.includes(day)) continue;
-        result.push({ id: `${event.id}-${day}-${event.time}-${event.alert}-${place.zone}`, title: event.title, at: eventTime(day, event.time, place.zone) - event.alert * minute, sound: event.sound, high: event.priority === 'high' });
+        result.push({ id: `${event.id}-${day}-${event.time}-${event.alert}-${place.zone}`, title: event.title, at: alarmInstant(day, event.time, place.zone) - event.alert * minute, sound: event.sound, high: event.priority === 'high' });
       }
       if (!Object.keys(preferences.alerts).length) continue;
       const times = dailyTimes(day, place, preferences.mgaMethod);
@@ -32,11 +35,11 @@ export function useReminders(now: Date, today: string, place: Place, events: Cal
         const lead = preferences.alerts[id];
         const time = times[id];
         if (lead === undefined || !time || !Number.isFinite(+time)) continue;
-        result.push({ id: `${place.id}-${id}-${day}-${lead}${preferences.mgaMethod && preferences.mgaMethod !== 'fixed72' && (id === 'shemaMGA' || id === 'prayerMGA') ? '-' + preferences.mgaMethod : ''}`, title: timeLabels[id], at: +time - lead * minute, sound: preferences.timeSounds?.[id] });
+        result.push({ id: `${place.id}-${id}-${day}-${lead}${preferences.mgaMethod && preferences.mgaMethod !== 'fixed72' && (id === 'shemaMGA' || id === 'prayerMGA') ? '-' + preferences.mgaMethod : ''}`, title: timeLabels[id], at: relativeAlarmInstant(time, lead), sound: preferences.timeSounds?.[id] });
       }
     }
     return [...result, ...snoozed].sort((a, b) => a.at - b.at);
-  }, [events, today, place, preferences.alerts, preferences.mgaMethod, preferences.timeSounds, snoozed]);
+  }, [events, today, deviceToday, deviceZone, place, preferences.fixedAlarms, preferences.alerts, preferences.mgaMethod, preferences.timeSounds, snoozed]);
   const todayTimes = useMemo(() => preferences.quiet ? dailyTimes(today, place) : undefined, [preferences.quiet, today, place]);
   const jewishQuiet = Boolean(todayTimes && quietJewishDay(today, todayTimes, now, place.israel));
   const { quietFrom, quietUntil } = preferences;
