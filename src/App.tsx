@@ -311,6 +311,7 @@ export default function App({ userId, accountButton, accountPanel, guestSnapshot
           {!preferences.hidden.includes('times') && <details className="method-note"><summary>שיטות חישוב ומנהגים</summary>
             <p>חישוב Hebcal. גובה החישוב למיקום הפעיל {place.elevation ?? 0} מטרים. סוף זמן שמע ותפילה לפי הגר״א מוצגים לצד מג״א ({mgaMethods[preferences.mgaMethod ?? defaultMgaMethod]}). צאת הכוכבים מחושב ב־8.5° מתחת לאופק. {place.havdalahMinutes === undefined ? 'הבדלה מחושבת לפי אותו ערך.' : `הבדלה מחושבת ${place.havdalahMinutes} דקות אחרי השקיעה.`} הדלקת נרות לפי המיקום והגדרתו. יש לאמת את הזמנים לפי הלוח והמנהג המקומיים.</p>
           </details>}
+          <p className="times-disclaimer">הזמנים משוערים. יש להשאיר מרווח ביטחון של כמה דקות לפחות.</p>
         </>}
         {tab === 'alarm' && <AlarmPanel preferences={preferences} place={place} next={reminders.next} openSettings={() => setSettings(true)}
           save={value => { setPreferences(value); if (value.alertMode !== preferences.alertMode) requestNotifications(value); }} />}

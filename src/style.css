@@ -79,3 +79,4 @@
 .minute-presets { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
 .minute-presets button[aria-pressed=true] { border-color: var(--blue); }
 .minutes-custom { display: flex; gap: 7px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
+.times-disclaimer { margin: 18px 0 0; color: var(--muted); font-size: 12px; }

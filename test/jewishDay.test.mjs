@@ -79,3 +79,23 @@ test('switches both MGA deadlines using the same day definition without changing
     assert.equal(+times.sunset, +fixed.sunset);
   }
 });
+
+test('new city presets use their local coordinates and match published Hebcal solar times', () => {
+  const fixtures = [
+    ['bnei-brak', 295514, '06:26', '16:36'],
+    ['beit-shemesh', 295432, '06:24', '16:36'],
+    ['beitar-illit', 284375, '06:24', '16:36'],
+    ['rekhasim', 293721, '06:26', '16:33'],
+    ['eilat', 295277, '06:20', '16:41'],
+  ];
+  assert.equal(new Set(places.map(place => place.id)).size, places.length);
+  for (const [id, geoNameId, sunrise, sunset] of fixtures) {
+    const place = places.find(item => item.id === id);
+    assert.equal(place.geoNameId, geoNameId);
+    assert.equal(place.zone, 'Asia/Jerusalem');
+    const times = dailyTimes('2026-12-04', place);
+    assert.ok(Math.abs(+times.sunrise - Date.parse(`2026-12-04T${sunrise}:00+02:00`)) <= 60_000, id);
+    assert.ok(Math.abs(+times.sunset - Date.parse(`2026-12-04T${sunset}:00+02:00`)) <= 60_000, id);
+    assert.ok(+times.candles < +times.sunset, id);
+  }
+});

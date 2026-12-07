@@ -29,7 +29,6 @@ export default function CalendarSettings({ preferences, save, close, backup }: {
   const [coords, setCoords] = useState({ latitude: '', longitude: '' });
   const [error, setError] = useState('');
   const [locating, setLocating] = useState(false);
-  const available = [...places, ...draft.savedPlaces];
 
   function locate() {
     if (!navigator.geolocation) {
@@ -95,7 +94,15 @@ export default function CalendarSettings({ preferences, save, close, backup }: {
           <option value="system">לפי המערכת</option><option value="light">בהירה</option><option value="dark">כהה</option>
         </select></label>
         <label>מיקום פעיל<select value={draft.activePlace} onChange={event => { setDraft({ ...draft, activePlace: event.target.value }); setCustom(false); }}>
-          {available.map(place => <option key={place.id} value={place.id}>{place.name}</option>)}
+          <optgroup label="ערים ויישובים בישראל ובאזור">
+            {places.filter(place => place.israel).map(place => <option key={place.id} value={place.id}>{place.name}</option>)}
+          </optgroup>
+          <optgroup label="ערים בחו״ל">
+            {places.filter(place => !place.israel).map(place => <option key={place.id} value={place.id}>{place.name}</option>)}
+          </optgroup>
+          {draft.savedPlaces.length > 0 && <optgroup label="המיקומים שלי">
+            {draft.savedPlaces.map(place => <option key={place.id} value={place.id}>{place.name}</option>)}
+          </optgroup>}
         </select></label>
         <div className="form-row">
           <button type="button" onClick={() => setCustom(!custom)}>{custom ? 'ביטול הוספת מיקום' : 'הוספת מיקום ידנית'}</button>
