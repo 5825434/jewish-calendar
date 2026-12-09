@@ -134,8 +134,6 @@ export default function CalendarSettings({ preferences, save, close, backup }: {
               <label className="inline-option"><input type="checkbox" checked={enabled} onChange={() => setDraft({ ...draft, times: enabled ? draft.times.filter(time => time !== id) : [...draft.times, id] })} /> {timeLabels[id]}</label>
               {enabled && <div><button type="button" aria-label={`הקדמת ${timeLabels[id]} בתצוגה`} disabled={index === 0} onClick={() => move(index, -1)}>↑</button>
               <button type="button" aria-label={`דחיית ${timeLabels[id]} בתצוגה`} disabled={index === draft.times.length - 1} onClick={() => move(index, 1)}>↓</button></div>}
-              <MinutePicker label="דקות להתראה (חיובי לפני, שלילי אחרי)" min={-1440} presets={[-30, -15, -5, 0, 5, 10, 15, 30, 60]} placeholder="ללא התראה" value={draft.alerts[id] ?? ''} onChange={minutes => setDraft({ ...draft, alerts: { ...draft.alerts, [id]: minutes === '' ? undefined : Number(minutes) } })} />
-              {draft.alerts[id] !== undefined && <label className="inline-option"><input type="checkbox" checked={draft.timeSounds?.[id] ?? false} onChange={event => setDraft({ ...draft, timeSounds: { ...draft.timeSounds, [id]: event.target.checked } })} /> צליל להתראה</label>}
             </div>;
           })}
         </details>
